@@ -1,0 +1,26 @@
+# Steps template: check out the repository, select Python, install scanners.
+# Same tools and versions as .github/workflows/ci.yml (scripts/install-tools.sh).
+parameters:
+  - name: tools
+    type: string
+    default: ""          # space-separated: gitleaks trivy terraform python
+  - name: fetchDepth
+    type: number
+    default: 1
+  - name: pythonVersion
+    type: string
+    default: "3.13"
+
+steps:
+  - checkout: self
+    fetchDepth: ${{ parameters.fetchDepth }}
+    persistCredentials: false
+
+  - task: UsePythonVersion@0
+    displayName: Use Python ${{ parameters.pythonVersion }}
+    inputs:
+      versionSpec: ${{ parameters.pythonVersion }}
+
+  - ${{ if ne(parameters.tools, '') }}:
+      - bash: bash scripts/install-tools.sh ${{ parameters.tools }}
+        displayName: Install ${{ parameters.tools }} (pinned, checksum verified)

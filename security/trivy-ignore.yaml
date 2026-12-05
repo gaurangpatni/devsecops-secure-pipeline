@@ -1,0 +1,12 @@
+# Accepted vulnerability exceptions for Trivy (security/trivy.yaml points here).
+#
+# Empty on purpose. To accept a finding, add an entry with a reason and an
+# expiry date; after that date the finding fails the gate again:
+#
+# vulnerabilities:
+#   - id: CVE-0000-00000
+#     paths:
+#       - "usr/local/lib/python3.13/site-packages/example"
+#     statement: "Not reachable: the affected function is never called. Ticket SEC-123."
+#     expired_at: 2027-03-31
+vulnerabilities: []

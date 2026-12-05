@@ -1,0 +1,16 @@
+# Gitleaks configuration. Used by scripts/gate-secrets.sh with --config.
+#
+# Starts from Gitleaks' built-in rules (useDefault) and adds one allowlist:
+# the gate self-test fixtures, which contain fake secrets on purpose.
+# The self-test copies those fixtures to a temporary repository outside this
+# path and runs this same config against them, so the allowlist cannot hide a
+# real leak anywhere else.
+
+title = "fleet-status secret scanning"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Gate self-test fixtures: fake values, never real credentials"
+paths = ['''^examples/insecure/''']

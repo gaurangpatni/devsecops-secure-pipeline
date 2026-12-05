@@ -1,0 +1,32 @@
+# Trivy configuration. Every Trivy call in this repository passes --config security/trivy.yaml.
+#
+# Gate policy: fail on CRITICAL or HIGH vulnerabilities that have a fixed
+# version available. Unfixed findings and lower severities are still listed in
+# the JSON report and the SBOM, but do not block a release: there is nothing
+# the team can upgrade to yet. See docs/adr/0003.
+exit-code: 1
+severity:
+  - CRITICAL
+  - HIGH
+vulnerability:
+  ignore-unfixed: true
+ignorefile: security/trivy-ignore.yaml
+scan:
+  # Trivy is used for vulnerabilities only. Secrets belong to Gitleaks and
+  # IaC/Dockerfile checks to Checkov, so each finding has one owner.
+  scanners:
+    - vuln
+  # Python lock files have hashes and more than one name (requirements.txt,
+  # requirements-dev.txt). Trivy only reads "requirements.txt" by default.
+  file-patterns:
+    - "pip:requirements.*\\.txt"
+  skip-dirs:
+    # Gate self-test fixtures, scanned separately by scripts/self-test.sh.
+    - examples/insecure
+    - .tools
+  disable-telemetry: true
+  skip-version-check: true
+pkg:
+  types:
+    - os
+    - library

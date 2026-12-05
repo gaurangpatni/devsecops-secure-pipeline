@@ -1,0 +1,50 @@
+# Stage template: all security gates and the quality gate, as one stage.
+#
+# Include it in any pipeline that has scripts/ and security/ from this
+# repository at its root:
+#
+#   stages:
+#     - template: pipelines/azure-devops/templates/security-gates.yml
+#     - stage: Release
+#       dependsOn: SecurityGates     # runs only if every gate passed
+#
+# Each job runs the same script as the matching job in .github/workflows/ci.yml.
+parameters:
+  - name: pythonVersion
+    type: string
+    default: "3.13"
+  - name: vmImage
+    type: string
+    default: ubuntu-latest
+
+stages:
+  - stage: SecurityGates
+    displayName: Security gates
+    pool:
+      vmImage: ${{ parameters.vmImage }}
+    jobs:
+      - template: job-unit-tests.yml
+        parameters:
+          pythonVersion: ${{ parameters.pythonVersion }}
+      - template: job-secret-scan.yml
+        parameters:
+          pythonVersion: ${{ parameters.pythonVersion }}
+      - template: job-dependency-scan.yml
+        parameters:
+          pythonVersion: ${{ parameters.pythonVersion }}
+      - template: job-iac-scan.yml
+        parameters:
+          pythonVersion: ${{ parameters.pythonVersion }}
+      - template: job-build.yml
+        parameters:
+          pythonVersion: ${{ parameters.pythonVersion }}
+      - template: job-trivy.yml
+        parameters:
+          pythonVersion: ${{ parameters.pythonVersion }}
+      - template: job-dast.yml
+        parameters:
+          pythonVersion: ${{ parameters.pythonVersion }}
+      - template: job-gate-self-test.yml
+        parameters:
+          pythonVersion: ${{ parameters.pythonVersion }}
+      - template: job-quality-gate.yml
