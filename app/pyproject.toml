@@ -1,0 +1,10 @@
+[project]
+name = "fleet-status"
+version = "1.0.0"
+description = "Small read-only vehicle status API used to demonstrate security gates in CI."
+requires-python = ">=3.13"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"

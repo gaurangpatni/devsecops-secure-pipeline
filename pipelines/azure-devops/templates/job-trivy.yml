@@ -1,0 +1,30 @@
+# Job template: Trivy filesystem and image gates, CycloneDX SBOM.
+# Mirrors job "trivy" in .github/workflows/ci.yml.
+parameters:
+  - name: pythonVersion
+    type: string
+    default: "3.13"
+
+jobs:
+  - job: Trivy
+    displayName: Trivy (filesystem, image, SBOM)
+    dependsOn: Build
+    timeoutInMinutes: 15
+    steps:
+      - template: steps-setup.yml
+        parameters:
+          pythonVersion: ${{ parameters.pythonVersion }}
+          tools: trivy
+      - download: current
+        artifact: image
+        displayName: Download image artifact
+      - bash: bash scripts/gate-trivy.sh fs
+        displayName: Gate (filesystem)
+      - bash: bash scripts/gate-trivy.sh image "$(Pipeline.Workspace)/image/fleet-status-image.tar"
+        displayName: Gate (image) and SBOM
+      - publish: $(Build.SourcesDirectory)/reports/sbom.cdx.json
+        artifact: sbom
+        displayName: Publish SBOM
+      - template: steps-publish-reports.yml
+        parameters:
+          name: trivy

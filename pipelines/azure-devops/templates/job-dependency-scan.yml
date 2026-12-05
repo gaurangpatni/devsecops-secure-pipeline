@@ -1,0 +1,21 @@
+# Job template: dependency check with pip-audit.
+# Mirrors job "dependency-scan" in .github/workflows/ci.yml.
+parameters:
+  - name: pythonVersion
+    type: string
+    default: "3.13"
+
+jobs:
+  - job: DependencyScan
+    displayName: Dependency check (pip-audit)
+    timeoutInMinutes: 10
+    steps:
+      - template: steps-setup.yml
+        parameters:
+          pythonVersion: ${{ parameters.pythonVersion }}
+          tools: python
+      - bash: bash scripts/gate-dependencies.sh
+        displayName: Gate
+      - template: steps-publish-reports.yml
+        parameters:
+          name: dependency-scan

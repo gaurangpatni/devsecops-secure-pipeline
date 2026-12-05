@@ -1,0 +1,34 @@
+# Job template: one pass/fail decision from all gates, with a summary.
+# Mirrors job "quality-gate" in .github/workflows/ci.yml.
+jobs:
+  - job: QualityGate
+    displayName: Quality gate
+    dependsOn: [UnitTests, SecretScan, DependencyScan, IacScan, Build, Trivy, Dast, GateSelfTest]
+    # Runs even when a gate failed, so the summary shows what blocked the release.
+    condition: not(canceled())
+    timeoutInMinutes: 5
+    variables:
+      GATE_UNIT_TESTS: $[ dependencies.UnitTests.result ]
+      GATE_SECRET_SCAN: $[ dependencies.SecretScan.result ]
+      GATE_DEPENDENCY_SCAN: $[ dependencies.DependencyScan.result ]
+      GATE_IAC_SCAN: $[ dependencies.IacScan.result ]
+      GATE_BUILD: $[ dependencies.Build.result ]
+      GATE_TRIVY: $[ dependencies.Trivy.result ]
+      GATE_DAST: $[ dependencies.Dast.result ]
+      GATE_SELF_TEST: $[ dependencies.GateSelfTest.result ]
+    steps:
+      - checkout: self
+        fetchDepth: 1
+        persistCredentials: false
+      - task: DownloadPipelineArtifact@2
+        displayName: Download gate reports
+        continueOnError: true   # a gate that crashed early may have no reports
+        inputs:
+          buildType: current
+          itemPattern: reports-*/**
+          targetPath: $(Pipeline.Workspace)/gate-reports
+      - bash: python3 scripts/quality_gate.py "$(Pipeline.Workspace)/gate-reports" | tee "$(Pipeline.Workspace)/quality-gate.md"
+        displayName: Decide and summarise
+      - bash: echo "##vso[task.uploadsummary]$(Pipeline.Workspace)/quality-gate.md"
+        displayName: Attach summary to the run
+        condition: succeededOrFailed()

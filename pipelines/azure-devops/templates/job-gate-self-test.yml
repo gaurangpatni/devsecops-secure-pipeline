@@ -1,0 +1,21 @@
+# Job template: every gate must block the fixtures in examples/insecure/.
+# Mirrors job "gate-self-test" in .github/workflows/ci.yml.
+parameters:
+  - name: pythonVersion
+    type: string
+    default: "3.13"
+
+jobs:
+  - job: GateSelfTest
+    displayName: Gate self-test (must block examples/insecure)
+    timeoutInMinutes: 25
+    steps:
+      - template: steps-setup.yml
+        parameters:
+          pythonVersion: ${{ parameters.pythonVersion }}
+          tools: gitleaks trivy python
+      - bash: bash scripts/self-test.sh secrets dependencies iac trivy dast
+        displayName: Self-test
+      - template: steps-publish-reports.yml
+        parameters:
+          name: gate-self-test

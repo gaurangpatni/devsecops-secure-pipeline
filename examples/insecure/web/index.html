@@ -1,0 +1,14 @@
+<!doctype html>
+<!-- Gate self-test fixture. Served by `python -m http.server`, which sends no
+     security headers. The OWASP ZAP baseline gate must fail on it. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>fleet-status (insecure fixture)</title></head>
+<body>
+<h1>Depot status</h1>
+<form action="/login" method="post">
+  <label>Operator <input name="user"></label>
+  <label>Password <input name="password" type="password"></label>
+  <button type="submit">Sign in</button>
+</form>
+</body>
+</html>

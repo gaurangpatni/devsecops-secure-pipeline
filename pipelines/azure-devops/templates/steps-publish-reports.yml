@@ -1,0 +1,10 @@
+# Steps template: publish the gate's reports folder, also when the gate failed.
+parameters:
+  - name: name
+    type: string
+
+steps:
+  - publish: $(Build.SourcesDirectory)/reports
+    artifact: reports-${{ parameters.name }}-$(System.JobAttempt)
+    displayName: Publish reports
+    condition: succeededOrFailed()

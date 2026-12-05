@@ -1,0 +1,24 @@
+# Job template: build the image once and publish it as a pipeline artifact.
+# Mirrors job "build" in .github/workflows/ci.yml.
+parameters:
+  - name: pythonVersion
+    type: string
+    default: "3.13"
+  - name: dependsOn
+    type: object
+    default: [UnitTests]
+
+jobs:
+  - job: Build
+    displayName: Build image
+    dependsOn: ${{ parameters.dependsOn }}
+    timeoutInMinutes: 15
+    steps:
+      - template: steps-setup.yml
+        parameters:
+          pythonVersion: ${{ parameters.pythonVersion }}
+      - bash: bash scripts/build-image.sh "$(IMAGE)" "$(Build.ArtifactStagingDirectory)/fleet-status-image.tar"
+        displayName: Build and save image
+      - publish: $(Build.ArtifactStagingDirectory)/fleet-status-image.tar
+        artifact: image
+        displayName: Publish image artifact

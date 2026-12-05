@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars and edit. terraform.tfvars is git-ignored.
+location        = "westeurope"
+environment     = "dev"
+name_suffix     = "<3-8 lowercase letters or digits>"
+container_image = "<your-github-user>/fleet-status@sha256:<digest>"
+entra_client_id = "<app registration client id>"
+entra_tenant_id = "<tenant id>"
