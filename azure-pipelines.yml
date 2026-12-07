@@ -1,0 +1,252 @@
+# fleet-status: Azure DevOps pipeline
+#
+# What it does, in order (a stage only starts if the one before it passed):
+#   1. Checks  - unit tests and five security gates on the code
+#   2. Plan    - Terraform works out what it would change in Azure
+#   3. Apply   - after a person approves, Terraform makes those changes
+#   4. Deploy  - the app's code is uploaded to the web app
+#   5. Scan    - ZAP checks the live website (the sixth gate)
+# On a pull request only stages 1 and 2 run: nothing is changed in Azure
+# until the change is merged into main.
+#
+# Every step runs on your own build machine (a "self-hosted agent"), which
+# you set up once with the tools below. See docs/RUNBOOK.md.
+
+trigger:
+  branches:
+    include: [main]
+
+pr:
+  branches:
+    include: [main]
+
+variables:
+  # ---- Your values: change these before the first run (runbook Part I) ----
+  serviceConnection: 'azure-fleet-status'    # name of your Azure service connection
+  agentPool: 'Default'                        # agent pool your build machine joined (Part F)
+  appName: 'fleet-status-CHANGE-ME'           # unique; becomes https://<appName>.azurewebsites.net
+  stateResourceGroup: 'rg-tfstate'            # where the Terraform state storage lives
+  stateStorageAccount: 'sttfstateCHANGEME'    # the storage account you created in Part C
+
+  # ---- Tool versions: pinned so every run uses the same tools ----
+  pytestVersion: '9.2.0'
+  banditVersion: '1.9.4'
+  pipAuditVersion: '2.10.1'
+  checkovVersion: '3.4.14'
+
+pool:
+  name: ${{ variables.agentPool }}
+
+stages:
+  # ---------------------------------------------------------------------------
+  - stage: Checks
+    displayName: '1. Tests and security gates'
+    jobs:
+      - job: Checks
+        displayName: 'Test, then run every gate'
+        steps:
+          # Gitleaks reads every old commit, so fetch the full history.
+          - checkout: self
+            fetchDepth: 0
+
+          # The tests run in a fresh Python environment with only the app's
+          # libraries, the same way App Service runs it.
+          - script: |
+              python3 -m venv .venv
+              .venv/bin/pip install --quiet -r app/requirements.txt pytest==$(pytestVersion)
+              .venv/bin/pytest app/tests
+            displayName: 'Unit tests (pytest)'
+
+          # From here on each gate runs even if an earlier one failed
+          # (succeededOrFailed), so one run shows you every problem at once.
+          # Any failed gate still fails the stage, so nothing is deployed.
+
+          # Gate 1: passwords, keys or tokens written into the code, in any commit.
+          - script: gitleaks git --config security/gitleaks.toml --redact --no-banner .
+            displayName: 'Gate 1 - Secrets in the code (Gitleaks)'
+            condition: succeededOrFailed()
+
+          # Gate 2: risky patterns in our own Python code (for example, running
+          # shell commands built from user input). Tests are not shipped, so skip them.
+          - script: pipx run --spec bandit==$(banditVersion) bandit -r app --exclude app/tests
+            displayName: 'Gate 2 - Risky code (Bandit)'
+            condition: succeededOrFailed()
+
+          # Gate 3: known vulnerabilities in the libraries in requirements.txt,
+          # from the Python Packaging Advisory Database.
+          - script: pipx run --spec pip-audit==$(pipAuditVersion) pip-audit -r app/requirements.txt
+            displayName: 'Gate 3 - Vulnerable libraries (pip-audit)'
+            condition: succeededOrFailed()
+
+          # Gate 4: the same libraries against Trivy's own vulnerability
+          # database (a second opinion). It fails only on High or Critical
+          # problems that already have a fixed version to move to.
+          - script: trivy fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 app
+            displayName: 'Gate 4 - Vulnerable libraries, second check (Trivy)'
+            condition: succeededOrFailed()
+
+          # Not a gate: a list of every library in this release (an SBOM), so
+          # when a new vulnerability is announced you can check if you're affected.
+          - script: trivy fs --format cyclonedx --output $(Build.ArtifactStagingDirectory)/sbom.cdx.json app
+            displayName: 'Write the SBOM (Trivy, CycloneDX format)'
+            condition: succeededOrFailed()
+
+          # Gate 5: the Terraform must be tidy and valid, and Checkov must find
+          # no insecure Azure settings. Each accepted exception is written next
+          # to the resource in infra/main.tf with its reason.
+          - script: |
+              terraform -chdir=infra fmt -check
+              terraform -chdir=infra init -backend=false -input=false
+              terraform -chdir=infra validate
+              pipx run --spec checkov==$(checkovVersion) checkov -d infra --framework terraform --compact --skip-download
+            displayName: 'Gate 5 - Insecure infrastructure settings (Checkov)'
+            condition: succeededOrFailed()
+
+          - publish: $(Build.ArtifactStagingDirectory)/sbom.cdx.json
+            artifact: sbom
+            displayName: 'Save the SBOM with this run'
+            condition: succeededOrFailed()
+
+  # ---------------------------------------------------------------------------
+  - stage: Plan
+    displayName: '2. Terraform plan'
+    dependsOn: Checks
+    jobs:
+      - job: Plan
+        displayName: 'What would change in Azure?'
+        steps:
+          - checkout: self
+
+          # AzureCLI@2 signs in to Azure as your service connection. Terraform
+          # then uses the same sign-in through a short-lived token: there is
+          # no password or secret anywhere (workload identity federation).
+          - task: AzureCLI@2
+            displayName: 'terraform init and plan'
+            inputs:
+              azureSubscription: ${{ variables.serviceConnection }}
+              scriptType: bash
+              scriptLocation: inlineScript
+              workingDirectory: infra
+              inlineScript: |
+                export ARM_CLIENT_ID=$AZURESUBSCRIPTION_CLIENT_ID
+                export ARM_TENANT_ID=$AZURESUBSCRIPTION_TENANT_ID
+                export ARM_OIDC_AZURE_SERVICE_CONNECTION_ID=$AZURESUBSCRIPTION_SERVICE_CONNECTION_ID
+                export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+                export ARM_USE_OIDC=true
+                terraform init -input=false \
+                  -backend-config="resource_group_name=$(stateResourceGroup)" \
+                  -backend-config="storage_account_name=$(stateStorageAccount)" \
+                  -backend-config="container_name=tfstate" \
+                  -backend-config="key=fleet-status.tfstate" \
+                  -backend-config="use_azuread_auth=true"
+                terraform plan -input=false -var="app_name=$(appName)" -out=tfplan
+                # Keep the plan and the provider lock file together: the Apply
+                # stage applies exactly this plan with exactly these providers.
+                cp tfplan .terraform.lock.hcl $(Build.ArtifactStagingDirectory)/
+            env:
+              ARM_OIDC_REQUEST_TOKEN: $(System.AccessToken)
+
+          - publish: $(Build.ArtifactStagingDirectory)
+            artifact: tfplan
+            displayName: 'Save the plan for the Apply stage'
+
+  # ---------------------------------------------------------------------------
+  - stage: Apply
+    displayName: '3. Terraform apply (after approval)'
+    dependsOn: Plan
+    condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+    jobs:
+      # A "deployment" job uses an environment. The 'dev' environment has an
+      # approval check, so the run waits here until a person reviews the
+      # plan from stage 2 and clicks Approve.
+      - deployment: Apply
+        displayName: 'Create or update the Azure resources'
+        environment: dev
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - download: current
+                  artifact: tfplan
+
+                - task: AzureCLI@2
+                  displayName: 'terraform apply the approved plan'
+                  inputs:
+                    azureSubscription: ${{ variables.serviceConnection }}
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    workingDirectory: infra
+                    inlineScript: |
+                      export ARM_CLIENT_ID=$AZURESUBSCRIPTION_CLIENT_ID
+                      export ARM_TENANT_ID=$AZURESUBSCRIPTION_TENANT_ID
+                      export ARM_OIDC_AZURE_SERVICE_CONNECTION_ID=$AZURESUBSCRIPTION_SERVICE_CONNECTION_ID
+                      export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+                      export ARM_USE_OIDC=true
+                      cp $(Pipeline.Workspace)/tfplan/.terraform.lock.hcl .
+                      terraform init -input=false \
+                        -backend-config="resource_group_name=$(stateResourceGroup)" \
+                        -backend-config="storage_account_name=$(stateStorageAccount)" \
+                        -backend-config="container_name=tfstate" \
+                        -backend-config="key=fleet-status.tfstate" \
+                        -backend-config="use_azuread_auth=true"
+                      terraform apply -input=false $(Pipeline.Workspace)/tfplan/tfplan
+                  env:
+                    ARM_OIDC_REQUEST_TOKEN: $(System.AccessToken)
+
+  # ---------------------------------------------------------------------------
+  - stage: Deploy
+    displayName: '4. Deploy the app'
+    dependsOn: Apply
+    jobs:
+      - job: Deploy
+        displayName: 'Upload the code to App Service'
+        steps:
+          - checkout: self
+
+          # Zip the app folder. App Service unpacks it and installs the
+          # libraries from requirements.txt itself.
+          - task: ArchiveFiles@2
+            displayName: 'Zip the app'
+            inputs:
+              rootFolderOrFile: app
+              includeRootFolder: false
+              archiveType: zip
+              archiveFile: $(Build.ArtifactStagingDirectory)/app.zip
+
+          - task: AzureWebApp@1
+            displayName: 'Deploy to https://$(appName).azurewebsites.net'
+            inputs:
+              azureSubscription: ${{ variables.serviceConnection }}
+              appType: webAppLinux
+              appName: $(appName)
+              package: $(Build.ArtifactStagingDirectory)/app.zip
+
+  # ---------------------------------------------------------------------------
+  - stage: Scan
+    displayName: '5. Scan the live app (ZAP)'
+    dependsOn: Deploy
+    jobs:
+      - job: ZAP
+        displayName: 'Gate 6 - Live website (ZAP baseline)'
+        steps:
+          - checkout: self
+
+          # The free plan stops the app when idle, so give it up to five
+          # minutes to start, then run the scan plan in security/zap-plan.yaml.
+          # ZAP fails the step on any Medium or High finding.
+          - script: |
+              for _ in $(seq 1 30); do
+                curl --fail --silent "$TARGET_URL/health" && break
+                sleep 10
+              done
+              /opt/zap/zap.sh -cmd -silent -autorun "$(Build.SourcesDirectory)/security/zap-plan.yaml"
+            displayName: 'Gate 6 - Live website (ZAP baseline)'
+            env:
+              TARGET_URL: https://$(appName).azurewebsites.net
+              REPORT_DIR: $(Build.ArtifactStagingDirectory)/zap
+
+          - publish: $(Build.ArtifactStagingDirectory)/zap
+            artifact: zap-report
+            displayName: 'Save the ZAP report with this run'
+            condition: succeededOrFailed()
