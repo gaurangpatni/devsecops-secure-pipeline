@@ -1,0 +1,28 @@
+# Files that must never be committed.
+
+# Terraform: downloaded providers, state (it can contain secrets) and plans
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+*.tfvars
+crash.log
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Scan output written while testing on your own machine
+zap/
+sbom.cdx.json
+flask.log
+
+# Local settings and secrets
+.env
+*.pem
+*.key
+.DS_Store
+Thumbs.db
