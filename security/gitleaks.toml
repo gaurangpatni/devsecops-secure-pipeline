@@ -1,0 +1,16 @@
+# Gitleaks settings: which findings to report when scanning for secrets.
+#
+# We keep all of Gitleaks' built-in rules (useDefault) and allow exactly one
+# path. Version 1 of this project kept a deliberately fake API key under
+# examples/insecure/ to prove the scan works. That folder is deleted, but
+# Gitleaks reads every old commit, so it would still find the fake key in the
+# history. Real keys anywhere else are still reported.
+
+title = "fleet-status secret scanning"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake key from version 1 test fixtures (removed, still in old commits)"
+paths = ['''^examples/insecure/''']
