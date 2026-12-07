@@ -1,98 +1,121 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720" role="img" aria-labelledby="t d"><title id="t">CI/CD pipeline as implemented in .github/workflows/ci.yml</title><desc id="d">Triggers: pull request, push to main, manual. Unit tests, then build. In parallel: secret scan, dependency check, IaC scan and the gate self-test. After the build: Trivy with SBOM and the ZAP baseline scan. The quality gate needs every job. On main it is followed by the release candidate job. The Azure Pipelines templates mirror the same jobs and add an approval on the release stage; they are not run by this repository.</desc><style>.s{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;}.m{font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;}@media (prefers-reduced-motion: reduce){.motion{display:none;}}</style><defs><marker id="arrow-30363D" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#30363D"/></marker><marker id="arrow-7D8590" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#7D8590"/></marker></defs><rect width="1200" height="720" rx="14" fill="#0D1117" stroke="#30363D"/><text x="40" y="44" class="s" font-size="12" font-weight="700" fill="#2F81F7" text-anchor="start">CI/CD</text>
-<text x="40" y="72" class="s" font-size="22" font-weight="700" fill="#E6EDF3" text-anchor="start">What runs on every pull request</text>
-<text x="40" y="96" class="s" font-size="13.5" font-weight="400" fill="#7D8590" text-anchor="start">.github/workflows/ci.yml · 10 jobs · permissions: contents: read · no secrets</text>
-<rect x="30" y="150" width="170" height="34" rx="17.0" fill="#2F81F7" fill-opacity="0.16" stroke="#2F81F7" stroke-width="1.2"/>
-<text x="115.0" y="171.32" class="m" font-size="12" font-weight="600" fill="#2F81F7" text-anchor="middle">pull_request</text>
-<rect x="30" y="204" width="170" height="34" rx="17.0" fill="#2F81F7" fill-opacity="0.16" stroke="#2F81F7" stroke-width="1.2"/>
-<text x="115.0" y="225.32" class="m" font-size="12" font-weight="600" fill="#2F81F7" text-anchor="middle">push: main</text>
-<rect x="30" y="258" width="170" height="34" rx="17.0" fill="#2F81F7" fill-opacity="0.16" stroke="#2F81F7" stroke-width="1.2"/>
-<text x="115.0" y="279.32" class="m" font-size="12" font-weight="600" fill="#2F81F7" text-anchor="middle">workflow_dispatch</text>
-<path d="M200 167 C212 167 212 221 222 221" fill="none" stroke="#30363D" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M200 221 C212 221 212 221 222 221" fill="none" stroke="#30363D" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M200 275 C212 275 212 221 222 221" fill="none" stroke="#30363D" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="260" y="130" width="250" height="50" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
-<text x="274" y="151" class="m" font-size="13.5" font-weight="700" fill="#E6EDF3" text-anchor="start">unit-tests</text>
-<text x="274" y="169" class="s" font-size="11.5" font-weight="400" fill="#7D8590" text-anchor="start">pip --require-hashes, pytest</text>
-<rect x="260" y="200" width="250" height="50" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
-<text x="274" y="221" class="m" font-size="13.5" font-weight="700" fill="#E6EDF3" text-anchor="start">secret-scan</text>
-<text x="274" y="239" class="s" font-size="11.5" font-weight="400" fill="#7D8590" text-anchor="start">Gitleaks, full history</text>
-<rect x="260" y="270" width="250" height="50" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
-<text x="274" y="291" class="m" font-size="13.5" font-weight="700" fill="#E6EDF3" text-anchor="start">dependency-scan</text>
-<text x="274" y="309" class="s" font-size="11.5" font-weight="400" fill="#7D8590" text-anchor="start">pip-audit, lock files</text>
-<rect x="260" y="340" width="250" height="50" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
-<text x="274" y="361" class="m" font-size="13.5" font-weight="700" fill="#E6EDF3" text-anchor="start">iac-scan</text>
-<text x="274" y="379" class="s" font-size="11.5" font-weight="400" fill="#7D8590" text-anchor="start">terraform validate, Checkov</text>
-<rect x="260" y="410" width="250" height="50" rx="10" fill="#161B22" stroke="#A371F7" stroke-width="1.2"/>
-<text x="274" y="431" class="m" font-size="13.5" font-weight="700" fill="#E6EDF3" text-anchor="start">gate-self-test</text>
-<text x="274" y="449" class="s" font-size="11.5" font-weight="400" fill="#7D8590" text-anchor="start">every gate must block fixtures</text>
-<rect x="560" y="130" width="250" height="50" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
-<text x="574" y="151" class="m" font-size="13.5" font-weight="700" fill="#E6EDF3" text-anchor="start">build</text>
-<text x="574" y="169" class="s" font-size="11.5" font-weight="400" fill="#7D8590" text-anchor="start">docker build, save image.tar</text>
-<rect x="860" y="108" width="260" height="50" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
-<text x="874" y="129" class="m" font-size="13.5" font-weight="700" fill="#E6EDF3" text-anchor="start">trivy</text>
-<text x="874" y="147" class="s" font-size="11.5" font-weight="400" fill="#7D8590" text-anchor="start">fs + image gates, SBOM</text>
-<rect x="860" y="170" width="260" height="50" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
-<text x="874" y="191" class="m" font-size="13.5" font-weight="700" fill="#E6EDF3" text-anchor="start">dast</text>
-<text x="874" y="209" class="s" font-size="11.5" font-weight="400" fill="#7D8590" text-anchor="start">ZAP baseline vs container</text>
-<path d="M222 221 C240 221 240 155.0 260 155.0" fill="none" stroke="#30363D" stroke-width="1.6" marker-end="url(#arrow-30363D)" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M222 221 C240 221 240 225.0 260 225.0" fill="none" stroke="#30363D" stroke-width="1.6" marker-end="url(#arrow-30363D)" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M222 221 C240 221 240 295.0 260 295.0" fill="none" stroke="#30363D" stroke-width="1.6" marker-end="url(#arrow-30363D)" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M222 221 C240 221 240 365.0 260 365.0" fill="none" stroke="#30363D" stroke-width="1.6" marker-end="url(#arrow-30363D)" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M222 221 C240 221 240 435.0 260 435.0" fill="none" stroke="#30363D" stroke-width="1.6" marker-end="url(#arrow-30363D)" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M510 155 H558" fill="none" stroke="#7D8590" stroke-width="1.6" marker-end="url(#arrow-7D8590)" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M810 155 C850 155 820 133 860 133" fill="none" stroke="#7D8590" stroke-width="1.6" marker-end="url(#arrow-7D8590)" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M810 155 C850 155 820 195 860 195" fill="none" stroke="#7D8590" stroke-width="1.6" marker-end="url(#arrow-7D8590)" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="706" y="456" width="28" height="28" transform="rotate(45 720 470)" fill="#0D1117" stroke="#D29922" stroke-width="1.8"/>
-<g transform="translate(713,461) scale(0.62)" fill="none" stroke="#D29922" stroke-width="1.8"><rect x="2" y="10" width="18" height="13" rx="2"/><path d="M6 10 V6 C6 1 16 1 16 6 V10"/><circle cx="11" cy="16.5" r="1.6" fill="#D29922"/></g>
-<rect x="750" y="440" width="380" height="60" rx="10" fill="#161B22" stroke="#D29922" stroke-width="1.2"/>
-<text x="766" y="463" class="m" font-size="14" font-weight="700" fill="#E6EDF3" text-anchor="start">quality-gate</text>
-<text x="766" y="484" class="s" font-size="11.5" font-weight="400" fill="#7D8590" text-anchor="start">needs all 8 jobs; table in the run summary</text>
-<path d="M510 225.0 C630 225.0 600 470 702 470" fill="none" stroke="#30363D" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M510 295.0 C630 295.0 600 470 702 470" fill="none" stroke="#30363D" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M510 365.0 C630 365.0 600 470 702 470" fill="none" stroke="#30363D" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M510 435.0 C630 435.0 600 470 702 470" fill="none" stroke="#30363D" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M990 220 C990 350 720 350 720 452" fill="none" stroke="#30363D" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="870" y="560" width="290" height="64" rx="10" fill="#161B22" stroke="#3FB950" stroke-width="1.2" stroke-dasharray="6 5"/>
-<text x="884" y="585" class="m" font-size="14" font-weight="700" fill="#E6EDF3" text-anchor="start">release</text>
-<text x="954" y="585" class="s" font-size="12" font-weight="600" fill="#3FB950" text-anchor="start">main only</text>
-<text x="884" y="606" class="s" font-size="11.5" font-weight="400" fill="#7D8590" text-anchor="start">image + SBOM + SHA256SUMS artifact</text>
-<path d="M1130 482 C1160 482 1010 530 1010 558" fill="none" stroke="#7D8590" stroke-width="1.6" marker-end="url(#arrow-7D8590)" stroke-linecap="round" stroke-linejoin="round"/>
-<g class="motion"><circle r="4" fill="#2F81F7"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M222 221 C240 221 240 155.0 260 155.0" keyPoints="0;1;1" keyTimes="0;0.12;1" calcMode="linear"/></circle><circle r="8.8" fill="#2F81F7" opacity="0.18"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M222 221 C240 221 240 155.0 260 155.0" keyPoints="0;1;1" keyTimes="0;0.12;1" calcMode="linear"/></circle></g>
-<g class="motion"><circle r="4" fill="#2F81F7"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M222 221 C240 221 240 225.0 260 225.0" keyPoints="0;1;1" keyTimes="0;0.135;1" calcMode="linear"/></circle><circle r="8.8" fill="#2F81F7" opacity="0.18"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M222 221 C240 221 240 225.0 260 225.0" keyPoints="0;1;1" keyTimes="0;0.135;1" calcMode="linear"/></circle></g>
-<g class="motion"><circle r="4" fill="#2F81F7"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M222 221 C240 221 240 295.0 260 295.0" keyPoints="0;1;1" keyTimes="0;0.15;1" calcMode="linear"/></circle><circle r="8.8" fill="#2F81F7" opacity="0.18"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M222 221 C240 221 240 295.0 260 295.0" keyPoints="0;1;1" keyTimes="0;0.15;1" calcMode="linear"/></circle></g>
-<g class="motion"><circle r="4" fill="#2F81F7"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M222 221 C240 221 240 365.0 260 365.0" keyPoints="0;1;1" keyTimes="0;0.165;1" calcMode="linear"/></circle><circle r="8.8" fill="#2F81F7" opacity="0.18"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M222 221 C240 221 240 365.0 260 365.0" keyPoints="0;1;1" keyTimes="0;0.165;1" calcMode="linear"/></circle></g>
-<g class="motion"><circle r="4" fill="#2F81F7"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M222 221 C240 221 240 435.0 260 435.0" keyPoints="0;1;1" keyTimes="0;0.18;1" calcMode="linear"/></circle><circle r="8.8" fill="#2F81F7" opacity="0.18"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M222 221 C240 221 240 435.0 260 435.0" keyPoints="0;1;1" keyTimes="0;0.18;1" calcMode="linear"/></circle></g>
-<g class="motion"><circle r="4" fill="#3FB950"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M510 225.0 C630 225.0 600 470 702 470" keyPoints="0;0;1;1" keyTimes="0;0.48;0.66;1" calcMode="linear"/></circle><circle r="8.8" fill="#3FB950" opacity="0.18"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M510 225.0 C630 225.0 600 470 702 470" keyPoints="0;0;1;1" keyTimes="0;0.48;0.66;1" calcMode="linear"/></circle></g>
-<g class="motion"><circle r="4" fill="#3FB950"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M510 295.0 C630 295.0 600 470 702 470" keyPoints="0;0;1;1" keyTimes="0;0.5;0.66;1" calcMode="linear"/></circle><circle r="8.8" fill="#3FB950" opacity="0.18"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M510 295.0 C630 295.0 600 470 702 470" keyPoints="0;0;1;1" keyTimes="0;0.5;0.66;1" calcMode="linear"/></circle></g>
-<g class="motion"><circle r="4" fill="#3FB950"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M510 365.0 C630 365.0 600 470 702 470" keyPoints="0;0;1;1" keyTimes="0;0.52;0.66;1" calcMode="linear"/></circle><circle r="8.8" fill="#3FB950" opacity="0.18"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M510 365.0 C630 365.0 600 470 702 470" keyPoints="0;0;1;1" keyTimes="0;0.52;0.66;1" calcMode="linear"/></circle></g>
-<g class="motion"><circle r="4" fill="#3FB950"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M510 435.0 C630 435.0 600 470 702 470" keyPoints="0;0;1;1" keyTimes="0;0.54;0.66;1" calcMode="linear"/></circle><circle r="8.8" fill="#3FB950" opacity="0.18"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M510 435.0 C630 435.0 600 470 702 470" keyPoints="0;0;1;1" keyTimes="0;0.54;0.66;1" calcMode="linear"/></circle></g>
-<g class="motion"><circle r="4" fill="#3FB950"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M990 220 C990 350 720 350 720 452" keyPoints="0;0;1;1" keyTimes="0;0.56;0.66;1" calcMode="linear"/></circle><circle r="8.8" fill="#3FB950" opacity="0.18"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M990 220 C990 350 720 350 720 452" keyPoints="0;0;1;1" keyTimes="0;0.56;0.66;1" calcMode="linear"/></circle></g>
-<g class="motion"><circle r="4" fill="#2F81F7"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M810 155 C850 155 820 133 860 133" keyPoints="0;0;1;1" keyTimes="0;0.24;0.32;1" calcMode="linear"/></circle><circle r="8.8" fill="#2F81F7" opacity="0.18"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M810 155 C850 155 820 133 860 133" keyPoints="0;0;1;1" keyTimes="0;0.24;0.32;1" calcMode="linear"/></circle></g>
-<g class="motion"><circle r="4" fill="#2F81F7"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M810 155 C850 155 820 195 860 195" keyPoints="0;0;1;1" keyTimes="0;0.24;0.32;1" calcMode="linear"/></circle><circle r="8.8" fill="#2F81F7" opacity="0.18"><animateMotion dur="10.0s" begin="0s" repeatCount="indefinite" path="M810 155 C850 155 820 195 860 195" keyPoints="0;0;1;1" keyTimes="0;0.24;0.32;1" calcMode="linear"/></circle></g>
-<rect class="motion" x="258" y="128" width="254" height="54" rx="11" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.1599;0.16;0.66;0.69;1" dur="10.0s" repeatCount="indefinite"/></rect>
-<rect class="motion" x="258" y="198" width="254" height="54" rx="11" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.1899;0.19;0.66;0.69;1" dur="10.0s" repeatCount="indefinite"/></rect>
-<rect class="motion" x="258" y="268" width="254" height="54" rx="11" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.2199;0.22;0.66;0.69;1" dur="10.0s" repeatCount="indefinite"/></rect>
-<rect class="motion" x="258" y="338" width="254" height="54" rx="11" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.2499;0.25;0.66;0.69;1" dur="10.0s" repeatCount="indefinite"/></rect>
-<rect class="motion" x="258" y="408" width="254" height="54" rx="11" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.2799;0.28;0.66;0.69;1" dur="10.0s" repeatCount="indefinite"/></rect>
-<rect class="motion" x="558" y="128" width="254" height="54" rx="11" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.2199;0.22;0.66;0.69;1" dur="10.0s" repeatCount="indefinite"/></rect>
-<rect class="motion" x="858" y="106" width="264" height="54" rx="11" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.3399;0.34;0.66;0.69;1" dur="10.0s" repeatCount="indefinite"/></rect>
-<rect class="motion" x="858" y="168" width="264" height="54" rx="11" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.3799;0.38;0.66;0.69;1" dur="10.0s" repeatCount="indefinite"/></rect>
-<rect class="motion" x="748" y="438" width="384" height="64" rx="10" fill="none" stroke="#D29922" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.6799;0.68;0.82;0.85;1" dur="10.0s" repeatCount="indefinite"/></rect>
-<rect class="motion" x="868" y="558" width="294" height="68" rx="10" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.8399;0.84;0.98;0.9999;1" dur="10.0s" repeatCount="indefinite"/></rect>
-<rect x="30" y="560" width="810" height="130" rx="10" fill="#0D1117" stroke="#30363D" stroke-width="1.2" stroke-dasharray="6 5"/>
-<text x="46" y="586" class="m" font-size="13.5" font-weight="700" fill="#E6EDF3" text-anchor="start">pipelines/azure-devops/</text>
-<text x="250" y="586" class="s" font-size="12" font-weight="400" fill="#7D8590" text-anchor="start">same scripts as Azure Pipelines templates; not run by this repo's CI</text>
-<rect x="46" y="604" width="244" height="66" rx="10" fill="#161B22" stroke="#2F81F7" stroke-width="1.2" stroke-dasharray="6 5"/>
-<g transform="translate(58,618) scale(0.8)" fill="none" stroke="#2F81F7" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 1 V5 M12 19 V23 M1 12 H5 M19 12 H23 M4.2 4.2 L7 7 M17 17 L19.8 19.8 M4.2 19.8 L7 17 M17 7 L19.8 4.2"/></g>
-<text x="90" y="632" class="s" font-size="13" font-weight="700" fill="#E6EDF3" text-anchor="start">SecurityGates stage</text>
-<text x="90" y="652" class="s" font-size="11.5" font-weight="400" fill="#7D8590" text-anchor="start">9 job templates</text>
-<path d="M290 637 H310" fill="none" stroke="#7D8590" stroke-width="1.6" marker-end="url(#arrow-7D8590)" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="312" y="604" width="244" height="66" rx="10" fill="#161B22" stroke="#D29922" stroke-width="1.2" stroke-dasharray="6 5"/>
-<g transform="translate(326,618) scale(0.8)" fill="none" stroke="#D29922" stroke-width="1.8"><rect x="2" y="10" width="18" height="13" rx="2"/><path d="M6 10 V6 C6 1 16 1 16 6 V10"/><circle cx="11" cy="16.5" r="1.6" fill="#D29922"/></g>
-<text x="356" y="632" class="s" font-size="13" font-weight="700" fill="#E6EDF3" text-anchor="start">Environment approval</text>
-<text x="356" y="652" class="s" font-size="11.5" font-weight="400" fill="#7D8590" text-anchor="start">fleet-status-release</text>
-<path d="M556 637 H576" fill="none" stroke="#7D8590" stroke-width="1.6" marker-end="url(#arrow-7D8590)" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="578" y="604" width="244" height="66" rx="10" fill="#161B22" stroke="#3FB950" stroke-width="1.2" stroke-dasharray="6 5"/>
-<g transform="translate(590,618) scale(0.8)" fill="none" stroke="#3FB950" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 1 V5 M12 19 V23 M1 12 H5 M19 12 H23 M4.2 4.2 L7 7 M17 17 L19.8 19.8 M4.2 19.8 L7 17 M17 7 L19.8 4.2"/></g>
-<text x="622" y="632" class="s" font-size="13" font-weight="700" fill="#E6EDF3" text-anchor="start">Release stage</text>
-<text x="622" y="652" class="s" font-size="11.5" font-weight="400" fill="#7D8590" text-anchor="start">main, after all gates</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 740" width="1200" height="740" role="img" aria-labelledby="t d"><title id="t">CI/CD pipeline as implemented in azure-pipelines.yml</title><desc id="d">Triggers: push to main and pull requests. Stage 1 Checks: unit tests, gates 1 to 5 and an SBOM. Stage 2 Plan: terraform plan saved as a file. Stage 3 Apply: waits for approval on the dev environment, then applies that plan. Stage 4 Deploy: zips the app and deploys it to App Service. Stage 5 Scan: ZAP scans the live site, gate 6. Pull requests run stages 1 and 2 only. GitHub Actions runs the same tests and gates and a quality gate check.</desc><style>.s{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;}.m{font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;}@media (prefers-reduced-motion: reduce){.motion{display:none;}}</style><defs><marker id="arrow-7D8590" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#7D8590"/></marker></defs><rect width="1200" height="740" rx="14" fill="#0D1117" stroke="#30363D"/><text x="40" y="44" class="s" font-size="12" font-weight="700" fill="#2F81F7" text-anchor="start">CI/CD</text>
+<text x="40" y="72" class="s" font-size="22" font-weight="700" fill="#E6EDF3" text-anchor="start">Five stages, six gates, one approval</text>
+<text x="40" y="96" class="s" font-size="13.5" font-weight="400" fill="#7D8590" text-anchor="start">azure-pipelines.yml on the self-hosted agent · a stage starts only if the one before it passed</text>
+<rect x="30" y="140" width="150" height="30" rx="15.0" fill="#2F81F7" fill-opacity="0.16" stroke="#2F81F7" stroke-width="1.2"/>
+<text x="105.0" y="159.32" class="s" font-size="12" font-weight="600" fill="#2F81F7" text-anchor="middle">push to main</text>
+<rect x="30" y="180" width="150" height="30" rx="15.0" fill="#2F81F7" fill-opacity="0.16" stroke="#2F81F7" stroke-width="1.2"/>
+<text x="105.0" y="199.32" class="s" font-size="12" font-weight="600" fill="#2F81F7" text-anchor="middle">pull request</text>
+<rect x="200" y="130" width="180" height="64" rx="10" fill="#161B22" stroke="#2F81F7" stroke-width="1.6"/>
+<text x="214" y="156" class="s" font-size="14" font-weight="700" fill="#E6EDF3" text-anchor="start">1  Checks</text>
+<text x="214" y="177" class="s" font-size="11.5" font-weight="400" fill="#7D8590" text-anchor="start">tests + gates 1-5</text>
+<path d="M380 162.0 H391" fill="none" stroke="#7D8590" stroke-width="1.6" marker-end="url(#arrow-7D8590)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="392" y="130" width="180" height="64" rx="10" fill="#161B22" stroke="#2F81F7" stroke-width="1.6"/>
+<text x="406" y="156" class="s" font-size="14" font-weight="700" fill="#E6EDF3" text-anchor="start">2  Plan</text>
+<text x="406" y="177" class="s" font-size="11.5" font-weight="400" fill="#7D8590" text-anchor="start">terraform plan</text>
+<path d="M572 162.0 H583" fill="none" stroke="#7D8590" stroke-width="1.6" marker-end="url(#arrow-7D8590)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="584" y="130" width="180" height="64" rx="10" fill="#161B22" stroke="#D29922" stroke-width="1.6"/>
+<text x="598" y="156" class="s" font-size="14" font-weight="700" fill="#E6EDF3" text-anchor="start">3  Apply</text>
+<text x="598" y="177" class="s" font-size="11.5" font-weight="400" fill="#7D8590" text-anchor="start">after approval</text>
+<path d="M764 162.0 H775" fill="none" stroke="#7D8590" stroke-width="1.6" marker-end="url(#arrow-7D8590)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="776" y="130" width="180" height="64" rx="10" fill="#161B22" stroke="#2F81F7" stroke-width="1.6"/>
+<text x="790" y="156" class="s" font-size="14" font-weight="700" fill="#E6EDF3" text-anchor="start">4  Deploy</text>
+<text x="790" y="177" class="s" font-size="11.5" font-weight="400" fill="#7D8590" text-anchor="start">code to App Service</text>
+<path d="M956 162.0 H967" fill="none" stroke="#7D8590" stroke-width="1.6" marker-end="url(#arrow-7D8590)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="968" y="130" width="180" height="64" rx="10" fill="#161B22" stroke="#2F81F7" stroke-width="1.6"/>
+<text x="982" y="156" class="s" font-size="14" font-weight="700" fill="#E6EDF3" text-anchor="start">5  Scan</text>
+<text x="982" y="177" class="s" font-size="11.5" font-weight="400" fill="#7D8590" text-anchor="start">gate 6 on live site</text>
+<path d="M180 155 H198" fill="none" stroke="#7D8590" stroke-width="1.6" marker-end="url(#arrow-7D8590)" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M180 195 C190 195 190 170 198 168" fill="none" stroke="#7D8590" stroke-width="1.6" marker-end="url(#arrow-7D8590)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="200" y="214" width="180" height="44" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
+<text x="212" y="232" class="s" font-size="12.5" font-weight="700" fill="#E6EDF3" text-anchor="start">Unit tests</text>
+<text x="212" y="249" class="s" font-size="11" font-weight="400" fill="#7D8590" text-anchor="start">pytest, 12 tests</text>
+<rect x="200" y="266" width="180" height="44" rx="8" fill="#161B22" stroke="#3FB950" stroke-width="1.2"/>
+<text x="212" y="284" class="s" font-size="12.5" font-weight="700" fill="#E6EDF3" text-anchor="start">1 Secrets</text>
+<text x="212" y="301" class="s" font-size="11" font-weight="400" fill="#7D8590" text-anchor="start">Gitleaks, all commits</text>
+<rect x="200" y="318" width="180" height="44" rx="8" fill="#161B22" stroke="#3FB950" stroke-width="1.2"/>
+<text x="212" y="336" class="s" font-size="12.5" font-weight="700" fill="#E6EDF3" text-anchor="start">2 Risky code</text>
+<text x="212" y="353" class="s" font-size="11" font-weight="400" fill="#7D8590" text-anchor="start">Bandit</text>
+<rect x="200" y="370" width="180" height="44" rx="8" fill="#161B22" stroke="#3FB950" stroke-width="1.2"/>
+<text x="212" y="388" class="s" font-size="12.5" font-weight="700" fill="#E6EDF3" text-anchor="start">3 Libraries</text>
+<text x="212" y="405" class="s" font-size="11" font-weight="400" fill="#7D8590" text-anchor="start">pip-audit</text>
+<rect x="200" y="422" width="180" height="44" rx="8" fill="#161B22" stroke="#3FB950" stroke-width="1.2"/>
+<text x="212" y="440" class="s" font-size="12.5" font-weight="700" fill="#E6EDF3" text-anchor="start">4 Libraries</text>
+<text x="212" y="457" class="s" font-size="11" font-weight="400" fill="#7D8590" text-anchor="start">Trivy, HIGH+ fixable</text>
+<rect x="200" y="474" width="180" height="44" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
+<text x="212" y="492" class="s" font-size="12.5" font-weight="700" fill="#E6EDF3" text-anchor="start">SBOM</text>
+<text x="212" y="509" class="s" font-size="11" font-weight="400" fill="#7D8590" text-anchor="start">Trivy, CycloneDX</text>
+<rect x="200" y="526" width="180" height="44" rx="8" fill="#161B22" stroke="#3FB950" stroke-width="1.2"/>
+<text x="212" y="544" class="s" font-size="12.5" font-weight="700" fill="#E6EDF3" text-anchor="start">5 Infrastructure</text>
+<text x="212" y="561" class="s" font-size="11" font-weight="400" fill="#7D8590" text-anchor="start">fmt, validate, Checkov</text>
+<rect x="392" y="214" width="180" height="44" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
+<text x="404" y="232" class="s" font-size="12.5" font-weight="700" fill="#E6EDF3" text-anchor="start">terraform init</text>
+<text x="404" y="249" class="s" font-size="11" font-weight="400" fill="#7D8590" text-anchor="start">state in Azure Storage</text>
+<rect x="392" y="266" width="180" height="44" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
+<text x="404" y="284" class="s" font-size="12.5" font-weight="700" fill="#E6EDF3" text-anchor="start">terraform plan</text>
+<text x="404" y="301" class="s" font-size="11" font-weight="400" fill="#7D8590" text-anchor="start">what would change</text>
+<rect x="392" y="318" width="180" height="44" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
+<text x="404" y="336" class="s" font-size="12.5" font-weight="700" fill="#E6EDF3" text-anchor="start">Save the plan</text>
+<text x="404" y="353" class="s" font-size="11" font-weight="400" fill="#7D8590" text-anchor="start">tfplan + lock file</text>
+<rect x="584" y="214" width="180" height="44" rx="8" fill="#161B22" stroke="#D29922" stroke-width="1.2"/>
+<g transform="translate(594,224) scale(0.75)" fill="none" stroke="#D29922" stroke-width="1.8"><rect x="2" y="10" width="18" height="13" rx="2"/><path d="M6 10 V6 C6 1 16 1 16 6 V10"/><circle cx="11" cy="16.5" r="1.6" fill="#D29922"/></g>
+<text x="618" y="232" class="s" font-size="12.5" font-weight="700" fill="#E6EDF3" text-anchor="start">Wait for approval</text>
+<text x="618" y="249" class="s" font-size="11" font-weight="400" fill="#7D8590" text-anchor="start">environment: dev</text>
+<rect x="584" y="266" width="180" height="44" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
+<text x="596" y="284" class="s" font-size="12.5" font-weight="700" fill="#E6EDF3" text-anchor="start">terraform apply</text>
+<text x="596" y="301" class="s" font-size="11" font-weight="400" fill="#7D8590" text-anchor="start">exactly the saved plan</text>
+<rect x="776" y="214" width="180" height="44" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
+<text x="788" y="232" class="s" font-size="12.5" font-weight="700" fill="#E6EDF3" text-anchor="start">Zip app/</text>
+<text x="788" y="249" class="s" font-size="11" font-weight="400" fill="#7D8590" text-anchor="start">ArchiveFiles@2</text>
+<rect x="776" y="266" width="180" height="44" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
+<text x="788" y="284" class="s" font-size="12.5" font-weight="700" fill="#E6EDF3" text-anchor="start">Deploy</text>
+<text x="788" y="301" class="s" font-size="11" font-weight="400" fill="#7D8590" text-anchor="start">AzureWebApp@1</text>
+<rect x="968" y="214" width="180" height="44" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
+<text x="980" y="232" class="s" font-size="12.5" font-weight="700" fill="#E6EDF3" text-anchor="start">Wait for /health</text>
+<text x="980" y="249" class="s" font-size="11" font-weight="400" fill="#7D8590" text-anchor="start">free plan wakes up</text>
+<rect x="968" y="266" width="180" height="44" rx="8" fill="#161B22" stroke="#3FB950" stroke-width="1.2"/>
+<text x="980" y="284" class="s" font-size="12.5" font-weight="700" fill="#E6EDF3" text-anchor="start">6 Live website</text>
+<text x="980" y="301" class="s" font-size="11" font-weight="400" fill="#7D8590" text-anchor="start">ZAP: Medium+ fails</text>
+<rect x="968" y="318" width="180" height="44" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1.2"/>
+<text x="980" y="336" class="s" font-size="12.5" font-weight="700" fill="#E6EDF3" text-anchor="start">Save the report</text>
+<text x="980" y="353" class="s" font-size="11" font-weight="400" fill="#7D8590" text-anchor="start">zap-report artifact</text>
+<path d="M200 590 V598 H572 V590" fill="none" stroke="#2F81F7" stroke-width="1.4"/>
+<text x="204" y="616" class="s" font-size="12" font-weight="600" fill="#2F81F7" text-anchor="start">pull request: stages 1-2 only, Azure is not changed</text>
+<path d="M584 590 V598 H1148 V590" fill="none" stroke="#3FB950" stroke-width="1.4"/>
+<text x="588" y="616" class="s" font-size="12" font-weight="600" fill="#3FB950" text-anchor="start">push to main continues: approve, apply, deploy, scan</text>
+<rect x="30" y="640" width="1140" height="76" rx="10" fill="#0D1117" stroke="#30363D" stroke-width="1.2" stroke-dasharray="6 5"/>
+<text x="46" y="666" class="m" font-size="13" font-weight="700" fill="#E6EDF3" text-anchor="start">.github/workflows/ci.yml</text>
+<text x="46" y="686" class="s" font-size="11.5" font-weight="400" fill="#7D8590" text-anchor="start">every PR, two jobs in parallel</text>
+<rect x="300" y="654" width="250" height="48" rx="8" fill="#161B22" stroke="#3FB950" stroke-width="1.2"/>
+<text x="314" y="674" class="s" font-size="12.5" font-weight="700" fill="#E6EDF3" text-anchor="start">Tests and gates 1-5</text>
+<text x="314" y="692" class="s" font-size="11" font-weight="400" fill="#7D8590" text-anchor="start">same commands, SBOM</text>
+<text x="570" y="683" class="s" font-size="18" font-weight="700" fill="#7D8590" text-anchor="middle">+</text>
+<rect x="590" y="654" width="250" height="48" rx="8" fill="#161B22" stroke="#3FB950" stroke-width="1.2"/>
+<text x="604" y="674" class="s" font-size="12.5" font-weight="700" fill="#E6EDF3" text-anchor="start">Gate 6 - ZAP</text>
+<text x="604" y="692" class="s" font-size="11" font-weight="400" fill="#7D8590" text-anchor="start">app started on the runner</text>
+<path d="M840 678 H878" fill="none" stroke="#7D8590" stroke-width="1.6" marker-end="url(#arrow-7D8590)" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="880" y="654" width="250" height="48" rx="8" fill="#161B22" stroke="#D29922" stroke-width="1.2"/>
+<text x="894" y="674" class="s" font-size="12.5" font-weight="700" fill="#E6EDF3" text-anchor="start">Quality gate</text>
+<text x="894" y="692" class="s" font-size="11" font-weight="400" fill="#7D8590" text-anchor="start">required to merge main</text>
+<g class="motion"><circle r="5" fill="#3FB950"><animateMotion dur="14.0s" begin="0s" repeatCount="indefinite" path="M180 155 H1058.0" keyPoints="0;0.125;0.125;0.344;0.344;0.563;0.563;0.781;0.781;1;1" keyTimes="0;0.04;0.3;0.34;0.42;0.46;0.64;0.68;0.74;0.78;1" calcMode="linear"/></circle><circle r="11.0" fill="#3FB950" opacity="0.18"><animateMotion dur="14.0s" begin="0s" repeatCount="indefinite" path="M180 155 H1058.0" keyPoints="0;0.125;0.125;0.344;0.344;0.563;0.563;0.781;0.781;1;1" keyTimes="0;0.04;0.3;0.34;0.42;0.46;0.64;0.68;0.74;0.78;1" calcMode="linear"/></circle></g>
+<rect class="motion" x="198" y="212" width="184" height="48" rx="9" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.0399;0.04;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect>
+<rect class="motion" x="198" y="264" width="184" height="48" rx="9" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.077;0.0771;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect>
+<rect class="motion" x="198" y="316" width="184" height="48" rx="9" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.1142;0.1143;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect>
+<rect class="motion" x="198" y="368" width="184" height="48" rx="9" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.1513;0.1514;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect>
+<rect class="motion" x="198" y="420" width="184" height="48" rx="9" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.1885;0.1886;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect>
+<rect class="motion" x="198" y="472" width="184" height="48" rx="9" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.2256;0.2257;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect>
+<rect class="motion" x="198" y="524" width="184" height="48" rx="9" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.2628;0.2629;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect>
+<rect class="motion" x="390" y="212" width="184" height="48" rx="9" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.3399;0.34;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect>
+<rect class="motion" x="390" y="264" width="184" height="48" rx="9" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.3666;0.3667;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect>
+<rect class="motion" x="390" y="316" width="184" height="48" rx="9" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.3932;0.3933;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect>
+<rect class="motion" x="582" y="212" width="184" height="48" rx="9" fill="none" stroke="#D29922" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.4599;0.46;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect>
+<rect class="motion" x="582" y="264" width="184" height="48" rx="9" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.5499;0.55;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect>
+<rect class="motion" x="774" y="212" width="184" height="48" rx="9" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.6799;0.68;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect>
+<rect class="motion" x="774" y="264" width="184" height="48" rx="9" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.7099;0.71;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect>
+<rect class="motion" x="966" y="212" width="184" height="48" rx="9" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.7799;0.78;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect>
+<rect class="motion" x="966" y="264" width="184" height="48" rx="9" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.8332;0.8333;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect>
+<rect class="motion" x="966" y="316" width="184" height="48" rx="9" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.8866;0.8867;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect>
+<rect class="motion" x="198" y="128" width="184" height="68" rx="11" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.0399;0.04;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect>
+<rect class="motion" x="390" y="128" width="184" height="68" rx="11" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.3399;0.34;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect>
+<rect class="motion" x="582" y="128" width="184" height="68" rx="11" fill="none" stroke="#D29922" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.4599;0.46;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect>
+<rect class="motion" x="774" y="128" width="184" height="68" rx="11" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.6799;0.68;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect>
+<rect class="motion" x="966" y="128" width="184" height="68" rx="11" fill="none" stroke="#3FB950" stroke-width="2.4" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.7799;0.78;0.97;0.9999;1" dur="14.0s" repeatCount="indefinite"/></rect></svg>

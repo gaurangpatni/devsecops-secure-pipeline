@@ -1,28 +1,28 @@
-# Scanner binaries installed by scripts/install-tools.sh
-.tools/
+# Files that must never be committed.
 
-# Reports and build outputs written by the gate scripts
-reports/
-fleet-status-image.tar
-release/
-
-# Python
-__pycache__/
-*.pyc
-.venv/
-venv/
-.pytest_cache/
-
-# Terraform (CI runs init -backend=false; nothing is applied)
+# Terraform: downloaded providers, state (it can contain secrets) and plans
 .terraform/
-.terraform.lock.hcl
 *.tfstate
 *.tfstate.*
-*.tfvars
-!*.tfvars.example
+*.tfplan
 tfplan
+*.tfvars
+crash.log
 
-# Editors and OS
-.vscode/
-.idea/
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Scan output written while testing on your own machine
+zap/
+sbom.cdx.json
+flask.log
+
+# Local settings and secrets
+.env
+*.pem
+*.key
 .DS_Store
+Thumbs.db

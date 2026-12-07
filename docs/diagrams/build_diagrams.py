@@ -5,15 +5,15 @@ Writes docs/images/<name>-dark.svg and docs/images/<name>-light.svg for:
 current-state, solution, architecture, pipeline.
 
 Animation uses SMIL (<animate>, <animateMotion>), which GitHub renders
-inside <img>. Moving decorations carry class="motion" and are hidden when
-the viewer asks for reduced motion. All content is readable with no
-animation at all. Same visual language as the azure-terraform-landing-zone
-diagrams (palette, fonts, helper class).
+inside <img>. Moving parts carry class="motion" and are hidden when the
+viewer asks for reduced motion, so every diagram also reads without
+animation. Same look as the other projects in this portfolio.
 
 Usage:
     python3 docs/diagrams/build_diagrams.py
 Standard library only.
 """
+
 
 from __future__ import annotations
 
@@ -281,30 +281,30 @@ def gate_diamond(s: Svg, x, y, label, color=None, size=12):
         s.text(x, y + size + 22, label, size=11.5, color=color, weight=600, anchor="middle")
 
 
+
 # ---------------------------------------------------------------------------
 # a) current state
 # ---------------------------------------------------------------------------
 
 def current_state(theme: str) -> str:
     s = Svg(1200, 650, theme, "Current state: security problems are found in an audit, not in review",
-            "Scenario. Engineers on a robotaxi software team push changes; CI only builds and runs unit tests; "
+            "Scenario. Engineers on a robotaxi software team push changes; the pipeline only runs unit tests; "
             "the change is released to Azure. Months later an audit or penetration test finds a leaked key in git "
             "history, a library with a published vulnerability, insecure web app settings, missing security headers "
-            "and no list of what is inside the image.")
+            "and no list of what each release contains.")
     c = s.c
     header(s, "Scenario · today", "Security problems reach production and are found in an audit",
-           "Fleet-operations software for a robotaxi service. CI proves the code builds; nothing checks whether it is safe to ship.")
+           "Fleet-operations software for a robotaxi service. The pipeline proves the code works; nothing checks whether it is safe to ship.")
 
     cycle = 10.0
     y, h = 130, 120
     cy = y + h / 2
-    # Drawn first, so the cards hide the dot while it passes "through" a step.
     s.packet(f"M140 {cy} L420 {cy} L720 {cy} L1030 {cy}", c["amber"], dur=cycle, r=5,
              key_points="0;0.33;0.33;0.66;0.66;1", key_times=kt(0.18, 0.28, 0.46, 0.56, 0.9))
     nodes = [
         (40, 200, "Engineer", ["pushes a change", "to the fleet API"]),
-        (300, 240, "CI today", ["build + unit tests", "green = ship it"]),
-        (600, 240, "Release", ["image deployed to", "Azure App Service"]),
+        (300, 240, "Pipeline today", ["unit tests only", "green = ship it"]),
+        (600, 240, "Release", ["code deployed to", "Azure App Service"]),
         (900, 260, "Audit, months later", ["penetration test or", "customer security review"]),
     ]
     for i, (x, w, title, lines) in enumerate(nodes):
@@ -328,14 +328,13 @@ def current_state(theme: str) -> str:
     s.text(870, cy - 12, "weeks to", size=11, color=c["red"], anchor="middle", weight=600)
     s.text(870, cy + 22, "months", size=11, color=c["red"], anchor="middle", weight=600)
 
-    # What CI checks today
     bx, by, bw, bh = 40, 290, 520, 200
     s.rect(bx, by, bw, bh)
     s.text(bx + 18, by + 28, "What the pipeline checks before release", size=14, weight=700)
-    checks = [("Code compiles, image builds", True), ("Unit tests pass", True),
-              ("Secrets in commits", False), ("Known-vulnerable libraries", False),
-              ("Terraform and Dockerfile settings", False), ("Vulnerabilities in the image", False),
-              ("Headers of the running app", False), ("List of components (SBOM)", False)]
+    checks = [("Code installs and starts", True), ("Unit tests pass", True),
+              ("Secrets in commits", False), ("Risky patterns in the code", False),
+              ("Known-vulnerable libraries", False), ("Terraform security settings", False),
+              ("Headers of the live website", False), ("List of components (SBOM)", False)]
     for i, (label, ok) in enumerate(checks):
         col, row = i % 2, i // 2
         x = bx + 30 + col * 250
@@ -343,22 +342,20 @@ def current_state(theme: str) -> str:
         (s.icon_check if ok else s.icon_cross)(x, yy - 4, c["green"] if ok else c["red"], r=8)
         s.text(x + 16, yy, label, size=12.5, color=c["text"] if ok else c["muted"])
 
-    # Findings
     fx, fy, fw, fh = 600, 290, 560, 200
     s.rect(fx, fy, fw, fh, stroke=c["red"])
     s.text(fx + 18, fy + 28, "Found in the audit, not in code review", size=14, weight=700, color=c["red"])
-    finds = ["Database password in a commit from months ago",
-             "Library with a published CVE inside the image",
-             "Web app accepts TLS 1.0 and FTP deployments",
-             "API responses without security headers",
-             "No list of what the image contains"]
+    finds = ["Cloud access key in a commit from months ago",
+             "Library with a published vulnerability in production",
+             "Web app accepts plain HTTP and FTP uploads",
+             "Responses without security headers",
+             "No list of what each release contains"]
     for i, f in enumerate(finds):
         yy = fy + 60 + i * 27
         s.icon_cross(fx + 30, yy - 4, c["red"], r=7)
         s.text(fx + 46, yy, f, size=12.5)
         s.pulse(fx + fw - 26, yy - 4, c["red"], begin=i * 0.4, dur=2.2, r0=3.5, r1=11)
 
-    # Business impact
     s.text(40, 528, "What this costs the business", size=14, weight=700)
     impacts = [("Late, costly fixes", "fixed under deadline, after", "release, not before merge"),
                ("Audit findings", "partners and auditors ask for", "evidence that is not there"),
@@ -382,39 +379,37 @@ def current_state(theme: str) -> str:
 # ---------------------------------------------------------------------------
 
 def solution(theme: str) -> str:
-    s = Svg(1200, 690, theme, "Solution: security checks as release gates on every pull request",
-            "A change opens a pull request. Six gates run: Gitleaks, pip-audit, Checkov, Trivy, the OWASP ZAP baseline "
-            "scan and an SBOM. A quality gate passes only if every gate passed; then main produces a release candidate. "
-            "A change with a leaked secret is blocked at the gate and goes back to the engineer. A self-test proves each "
-            "gate blocks a known-bad example.")
+    s = Svg(1200, 660, theme, "Solution: six security gates between a change and Azure",
+            "An engineer pushes a change. The Azure DevOps pipeline runs six gates: Gitleaks, Bandit, pip-audit, "
+            "Trivy, Checkov and OWASP ZAP, and writes an SBOM. After a person approves, Terraform updates Azure and "
+            "the app is deployed to Azure App Service. A change with a vulnerable library is stopped at pip-audit and "
+            "nothing is deployed. Each gate was shown to block a deliberately bad change.")
     c = s.c
-    header(s, "Scenario · with this repository", "Every change passes the same security gates before it can be released",
-           "Problems are found in the pull request, by the pipeline, minutes after the push.")
+    header(s, "Scenario · with this repository", "Every change passes six security gates before it reaches Azure",
+           "Problems are found by the pipeline minutes after the push, not months later in an audit.")
 
     cycle = 12.0
     ry, rh = 140, 150
     cy = ry + rh / 2
 
-    # Good change: drawn first, so the cards hide the dot while it is inside a step.
     good = f"M115 {cy} L610 {cy} L1045 {cy}"
     s.packet(good, c["green"], dur=cycle, r=5, key_points="0;0.53;0.53;1", key_times=kt(0.15, 0.42))
-    # Engineer, PR
     s.rect(40, ry, 150, rh)
     s.icon_person(103, ry + 22, c["accent"])
     s.text(115, ry + 78, "Engineer", size=15, weight=600, anchor="middle")
-    s.text(115, ry + 100, "pushes a branch", size=12, color=c["muted"], anchor="middle")
+    s.text(115, ry + 100, "pushes a change", size=12, color=c["muted"], anchor="middle")
+    s.text(115, ry + 118, "to GitHub", size=12, color=c["muted"], anchor="middle")
     s.rect(220, ry, 150, rh)
-    s.icon_branch(283, ry + 20, c["accent"])
-    s.text(295, ry + 78, "Pull request", size=15, weight=600, anchor="middle")
-    s.text(295, ry + 100, "ci.yml starts", size=12, color=c["muted"], anchor="middle")
-    s.text(295, ry + 118, "automatically", size=12, color=c["muted"], anchor="middle")
+    s.icon_gear(283, ry + 20, c["accent"])
+    s.text(295, ry + 78, "Pipeline", size=15, weight=600, anchor="middle")
+    s.text(295, ry + 100, "Azure DevOps,", size=12, color=c["muted"], anchor="middle")
+    s.text(295, ry + 118, "own build machine", size=12, color=c["muted"], anchor="middle")
 
-    # Gates group
     gx, gy, gw, gh = 400, 112, 420, 206
     s.rect(gx, gy, gw, gh, fill=c["bg"], stroke=c["accent"], dash=True)
-    s.text(gx + 16, gy + 24, "Security gates  ·  scripts/gate-*.sh", size=13, weight=700, color=c["accent"])
-    chips = [("Gitleaks", "secrets, all commits"), ("pip-audit", "dependencies"), ("Checkov", "IaC, Dockerfile"),
-             ("Trivy", "files + image"), ("ZAP baseline", "running container"), ("SBOM", "CycloneDX")]
+    s.text(gx + 16, gy + 24, "Security gates  ·  any finding stops the run", size=13, weight=700, color=c["accent"])
+    chips = [("Gitleaks", "secrets, all commits"), ("Bandit", "risky Python code"), ("pip-audit", "vulnerable libraries"),
+             ("Trivy", "libraries + SBOM"), ("Checkov", "Terraform settings"), ("ZAP", "the live website")]
     chip_pos = []
     for i, (name, sub) in enumerate(chips):
         col, row = i % 3, i // 3
@@ -422,66 +417,64 @@ def solution(theme: str) -> str:
         yy = gy + 40 + row * 78
         chip_pos.append((x, yy))
         s.rect(x, yy, 124, 64, rx=8)
-        s.text(x + 62, yy + 27, name, size=13.5, weight=700, anchor="middle", mono=True)
+        s.text(x + 18, yy + 27, str(i + 1), size=12, weight=700, color=c["accent"], anchor="middle")
+        s.text(x + 66, yy + 27, name, size=13.5, weight=700, anchor="middle", mono=True)
         s.text(x + 62, yy + 47, sub, size=11.5, color=c["muted"], anchor="middle")
-    s.text(gx + gw / 2, gy + gh - 8, "thresholds in security/*, one file per tool", size=11.5, color=c["muted"], anchor="middle")
+    s.text(gx + gw / 2, gy + gh - 8, "each gate and its rule: README, CI/CD pipeline", size=11.5, color=c["muted"], anchor="middle")
 
-    # Quality gate + release
     qx = 875
-    gate_diamond(s, qx, cy, "quality gate", size=14)
+    gate_diamond(s, qx, cy, "approval", size=14)
     s.rect(930, ry, 230, rh, stroke=c["green"])
-    s.icon_box(948, ry + 18, c["green"])
-    s.text(984, ry + 37, "Release candidate", size=15, weight=600)
-    s.text(948, ry + 72, "main only, after every gate", size=12, color=c["muted"])
-    s.text(948, ry + 92, "image + SBOM + checksums", size=12, color=c["muted"])
-    s.text(948, ry + 112, "the exact image that was", size=12, color=c["muted"])
-    s.text(948, ry + 130, "scanned; nothing is rebuilt", size=12, color=c["muted"])
+    s.icon_cloud(946, ry + 16, c["green"])
+    s.text(984, ry + 36, "Azure App Service", size=15, weight=600)
+    s.text(948, ry + 72, "Terraform creates it, then", size=12, color=c["muted"])
+    s.text(948, ry + 92, "the code is deployed, only", size=12, color=c["muted"])
+    s.text(948, ry + 112, "after the gates pass and", size=12, color=c["muted"])
+    s.text(948, ry + 130, "a person approves", size=12, color=c["muted"])
 
     s.line(f"M190 {cy} H218", color=c["muted"])
     s.line(f"M370 {cy} H398", color=c["muted"])
     s.line(f"M820 {cy} H{qx-18}", color=c["muted"])
     s.line(f"M{qx+18} {cy} H928", color=c["muted"])
 
-    # Good change: travels through to release
     for i, (x, yy) in enumerate(chip_pos):
         s.glow(x - 2, yy - 2, 128, 68, c["green"], cycle, 0.16 + i * 0.035, 0.45, rx=9)
     s.glow(928, ry - 2, 234, rh + 4, c["green"], cycle, 0.46, 0.62)
 
     # Blocked change lane
-    by = 360
+    by = 350
     s.rect(40, by, 1120, 110, fill=c["bg"], stroke=c["stroke"])
-    s.text(56, by + 26, "A change with a leaked password", size=14, weight=700, color=c["red"])
-    s.text(56, by + 46, "is stopped in the pull request", size=12.5, color=c["muted"])
-    s.icon_key(70, by + 62, c["red"], 0.9)
-    s.text(104, by + 80, "DB_PASSWORD=...", size=12, color=c["red"], mono=True)
+    s.text(56, by + 26, "A change with a vulnerable library", size=14, weight=700, color=c["red"])
+    s.text(56, by + 46, "is stopped before anything is deployed", size=12.5, color=c["muted"])
+    s.icon_doc(64, by + 60, c["red"], 0.9)
+    s.text(96, by + 80, "urllib3==1.26.4", size=12, color=c["red"], mono=True)
     bad = f"M300 {by+70} L470 {by+70}"
     s.line(f"M300 {by+70} H470", color=c["red"], dash=True)
     s.packet(bad, c["red"], dur=cycle, r=5, key_points="0;0;1;1", key_times=kt(0.5, 0.65))
-    s.rect(480, by + 40, 180, 60, stroke=c["red"])
-    s.text(570, by + 64, "Gitleaks: 1 finding", size=12.5, weight=700, anchor="middle", color=c["red"])
-    s.text(570, by + 84, "value redacted in logs", size=11.5, anchor="middle", color=c["muted"])
-    s.icon_cross(700, by + 70, c["red"], r=12)
-    s.text(730, by + 66, "quality gate: BLOCKED", size=13, weight=700, color=c["red"])
-    s.text(730, by + 86, "merge is blocked while quality-gate is a required check", size=12, color=c["muted"])
-    s.glow(478, by + 38, 184, 64, c["red"], cycle, 0.66, 0.95)
+    s.rect(480, by + 40, 200, 60, stroke=c["red"])
+    s.text(580, by + 64, "pip-audit: 20 findings", size=12.5, weight=700, anchor="middle", color=c["red"])
+    s.text(580, by + 84, "fix versions listed", size=11.5, anchor="middle", color=c["muted"])
+    s.icon_cross(720, by + 70, c["red"], r=12)
+    s.text(750, by + 66, "run stops: no plan, no deploy", size=13, weight=700, color=c["red"])
+    s.text(750, by + 86, "the engineer sees which library and which version fixes it", size=12, color=c["muted"])
+    s.glow(478, by + 38, 204, 64, c["red"], cycle, 0.66, 0.95)
 
-    # Self-test lane
-    ty = 498
-    s.rect(40, ty, 1120, 166, stroke=c["purple"])
+    # Proof lane
+    ty = 488
+    s.rect(40, ty, 1120, 150, stroke=c["purple"])
     s.icon_shield(58, ty + 16, c["purple"], 0.9)
-    s.text(92, ty + 34, "Gate self-test: proof the gates block", size=14, weight=700, color=c["purple"])
-    s.text(56, ty + 60, "Same scripts, same config files, run against examples/insecure/. The job passes only if every gate FAILS there,", size=12.5)
-    s.text(56, ty + 80, "for the expected rule ID. The real code stays green; a gate that silently stopped working turns CI red.", size=12.5)
-    fixtures = [("fake secret", "Gitleaks"), ("jinja2 2.10, pyyaml 5.3.1", "pip-audit, Trivy"),
-                ("App Service with TLS 1.0", "Checkov"), ("root Dockerfile", "Checkov"), ("page without headers", "ZAP")]
+    s.text(92, ty + 34, "Proven, not assumed: each gate blocked a deliberately bad change", size=14, weight=700, color=c["purple"])
+    s.text(56, ty + 60, "The same commands the pipeline runs were tried on one bad change each. Runbook Part J shows how to repeat it.", size=12.5)
+    fixtures = [("fake AWS access key", "Gitleaks"), ("shell=True on user input", "Bandit"),
+                ("urllib3 1.26.4", "pip-audit"), ("https_only = false", "Checkov"), ("no CSP header", "ZAP")]
     fw = 210
     for i, (fx_, tool) in enumerate(fixtures):
         x = 56 + i * (fw + 12)
-        s.rect(x, ty + 98, fw, 52, rx=8)
-        s.icon_cross(x + 20, ty + 124, c["red"], r=8)
-        s.text(x + 36, ty + 120, fx_, size=12, weight=600)
-        s.text(x + 36, ty + 138, f"blocked by {tool}", size=11.5, color=c["muted"])
-        s.glow(x - 2, ty + 96, fw + 4, 56, c["purple"], 8.0, 0.1 + i * 0.15, 0.25 + i * 0.15, rx=9)
+        s.rect(x, ty + 80, fw, 52, rx=8)
+        s.icon_cross(x + 20, ty + 106, c["red"], r=8)
+        s.text(x + 36, ty + 102, fx_, size=12, weight=600)
+        s.text(x + 36, ty + 120, f"blocked by {tool}", size=11.5, color=c["muted"])
+        s.glow(x - 2, ty + 78, fw + 4, 56, c["purple"], 8.0, 0.1 + i * 0.15, 0.25 + i * 0.15, rx=9)
     return s.render()
 
 
@@ -490,144 +483,151 @@ def solution(theme: str) -> str:
 # ---------------------------------------------------------------------------
 
 def architecture(theme: str) -> str:
-    s = Svg(1200, 820, theme, "Architecture: where each gate sits between the repository and Azure",
-            "The repository holds the app, Terraform, scanner configs, gate scripts and pipeline definitions. "
-            "GitHub Actions runs the gate scripts on every pull request; the Azure Pipelines templates call the same "
-            "scripts. Source gates scan the git history, lock files and infrastructure code. The image is built once; "
-            "Trivy scans it and writes a CycloneDX SBOM, and OWASP ZAP scans the running container. The quality gate "
-            "decides. The release candidate is the target for Azure App Service, described in Terraform and not "
-            "deployed by CI.")
+    s = Svg(1200, 800, theme, "Architecture: GitHub, Azure DevOps, the build machine and Azure",
+            "The code lives on GitHub. Azure DevOps runs azure-pipelines.yml on a self-hosted agent, a small Ubuntu "
+            "VM in Azure with every scanner installed. The agent signs in to Azure through a service connection with "
+            "workload identity federation, keeps Terraform state in a storage account, creates the App Service plan "
+            "and web app after approval, deploys the code and scans the live site with ZAP. GitHub Actions runs the "
+            "same tests and gates on every pull request.")
     c = s.c
-    header(s, "Architecture", "Where each gate sits, from commit to Azure",
-           "Solid: runs in this repository's CI. Dashed: provided and validated, not executed here.")
+    header(s, "Architecture", "What runs where, and how it signs in",
+           "No passwords or secrets anywhere: Azure DevOps hands the build machine a short-lived token for each run.")
 
-    # Repository column
-    rx, ry, rw, rh = 30, 130, 240, 600
-    s.rect(rx, ry, rw, rh)
-    s.icon_branch(rx + 16, ry + 16, c["text"])
-    s.text(rx + 50, ry + 36, "Repository", size=15, weight=700)
-    items = [("app/", "Flask API, Dockerfile, locks", c["accent"]),
-             ("infra/terraform/", "App Service target", c["purple"]),
-             ("security/", "one config per scanner", c["amber"]),
-             ("scripts/", "one script per gate", c["green"]),
-             ("examples/insecure/", "fixtures that must fail", c["red"]),
-             (".github/workflows/ci.yml", "GitHub Actions", c["text"]),
-             ("pipelines/azure-devops/", "Azure Pipelines templates", c["text"])]
+    # GitHub column
+    gx, gy, gw, gh = 30, 130, 220, 620
+    s.rect(gx, gy, gw, gh)
+    s.icon_branch(gx + 16, gy + 16, c["text"])
+    s.text(gx + 50, gy + 36, "GitHub repository", size=15, weight=700)
+    items = [("app/", "Flask API, tests", c["accent"]),
+             ("infra/", "Terraform for Azure", c["purple"]),
+             ("security/", "Gitleaks + ZAP rules", c["amber"]),
+             ("azure-pipelines.yml", "the full pipeline", c["green"]),
+             (".github/workflows/", "checks on GitHub", c["text"]),
+             ("docs/", "runbook, decisions", c["muted"])]
     for i, (name, sub, col) in enumerate(items):
-        yy = ry + 66 + i * 76
-        s.rect(rx + 14, yy, rw - 28, 62, fill=c["bg"], rx=8)
-        s.add(f'<rect x="{rx+14}" y="{yy}" width="4" height="62" rx="2" fill="{col}"/>')
-        s.text(rx + 30, yy + 26, name, size=12.5, weight=700, mono=True)
-        s.text(rx + 30, yy + 46, sub, size=11.5, color=c["muted"])
+        yy = gy + 62 + i * 84
+        s.rect(gx + 14, yy, gw - 28, 64, fill=c["bg"], rx=8)
+        s.add(f'<rect x="{gx+14}" y="{yy}" width="4" height="64" rx="2" fill="{col}"/>')
+        s.text(gx + 30, yy + 27, name, size=12.5, weight=700, mono=True)
+        s.text(gx + 30, yy + 47, sub, size=11.5, color=c["muted"])
 
-    # CI box
-    cx, cy0, cw, ch = 310, 130, 560, 600
-    s.rect(cx, cy0, cw, ch, fill=c["bg"], stroke=c["accent"], sw=1.6)
-    s.text(cx + 18, cy0 + 28, "CI runner (Ubuntu, no cloud credentials)", size=14, weight=700, color=c["accent"])
-    s.pill(cx + 18, cy0 + 42, 230, 24, "GitHub Actions: every PR", c["green"], size=11.5)
-    s.add(f'<rect x="{cx+258}" y="{cy0+42}" width="284" height="24" rx="12" fill="none" stroke="{c["muted"]}" stroke-width="1.2" stroke-dasharray="5 4"/>')
-    s.text(cx + 400, cy0 + 58, "Azure Pipelines: same scripts", size=11.5, color=c["muted"], anchor="middle", weight=600)
+    # Azure DevOps box
+    dx, dy, dw, dh = 290, 130, 300, 300
+    s.rect(dx, dy, dw, dh, fill=c["bg"], stroke=c["accent"], sw=1.6)
+    s.icon_gear(dx + 16, dy + 14, c["accent"])
+    s.text(dx + 50, dy + 34, "Azure DevOps project", size=15, weight=700, color=c["accent"])
+    ado = [("Pipeline", "azure-pipelines.yml, 5 stages", None),
+           ("Service connection", "workload identity, no secret", "key"),
+           ("Environment: dev", "approval before Apply", "lock")]
+    ado_pos = []
+    for i, (t, sub, ic) in enumerate(ado):
+        yy = dy + 58 + i * 78
+        ado_pos.append(yy)
+        s.rect(dx + 14, yy, dw - 28, 64, rx=8)
+        if ic == "key":
+            s.icon_key(dx + 26, yy + 18, c["amber"], 0.8)
+        elif ic == "lock":
+            s.icon_lock(dx + 28, yy + 17, c["amber"], 0.85)
+        else:
+            s.icon_doc(dx + 26, yy + 18, c["accent"], 0.8)
+        s.text(dx + 60, yy + 27, t, size=13, weight=700)
+        s.text(dx + 60, yy + 47, sub, size=11.5, color=c["muted"])
 
-    def stage(y, h, title):
-        s.rect(cx + 16, y, cw - 32, h, rx=9)
-        s.text(cx + 30, y + 22, title, size=12.5, weight=700, color=c["muted"])
+    # GitHub Actions box
+    ax, ay, aw, ah = 290, 470, 300, 280
+    s.rect(ax, ay, aw, ah, dash=True)
+    s.icon_check(ax + 28, ay + 30, c["green"], r=11)
+    s.text(ax + 50, ay + 36, "GitHub Actions (ci.yml)", size=15, weight=700)
+    for i, l in enumerate(["Runs on GitHub's machines, no", "Azure account needed.", "",
+                           "Same unit tests and gates 1-5.", "Gate 6: ZAP scans a copy of the", "app started on the runner.", "",
+                           "Quality gate: the one check", "required to merge into main."]):
+        if l:
+            s.text(ax + 20, ay + 70 + i * 20, l, size=12, color=c["muted"] if i in (0, 1) else c["text"])
 
-    # Stage 1: source gates
-    s1y = cy0 + 84
-    stage(s1y, 176, "1  SOURCE GATES (parallel)")
-    src = [("Gitleaks", "every commit in history"), ("pip-audit", "app/requirements*.txt"),
-           ("Checkov", "Terraform, Dockerfile, CI YAML"), ("Trivy fs", "lock files in the repo")]
-    src_pos = []
-    for i, (n, sub) in enumerate(src):
-        col, row = i % 2, i // 2
-        x = cx + 30 + col * 256
-        yy = s1y + 36 + row * 66
-        src_pos.append((x, yy))
-        s.rect(x, yy, 242, 56, rx=8)
-        s.icon_shield(x + 10, yy + 14, c["green"], 0.75)
-        s.text(x + 40, yy + 24, n, size=13, weight=700, mono=True)
-        s.text(x + 40, yy + 43, sub, size=11.5, color=c["muted"])
+    # Azure subscription
+    zx, zy, zw, zh = 630, 130, 540, 620
+    s.rect(zx, zy, zw, zh, fill=c["bg"], stroke=c["purple"], sw=1.6)
+    s.icon_cloud(zx + 14, zy + 12, c["purple"])
+    s.text(zx + 52, zy + 34, "Azure subscription", size=15, weight=700, color=c["purple"])
 
-    # Stage 2: build once
-    s2y = s1y + 190
-    stage(s2y, 84, "2  BUILD ONCE")
-    s.icon_box(cx + 30, s2y + 38, c["accent"], 0.9)
-    s.text(cx + 62, s2y + 52, "docker build (python:3.13 alpine, non-root 10001)", size=12.5, weight=600)
-    s.text(cx + 62, s2y + 70, "saved as fleet-status-image.tar; every later step uses this file", size=11.5, color=c["muted"])
+    # VM
+    vx, vy, vw, vh = zx + 20, zy + 56, zw - 40, 250
+    s.rect(vx, vy, vw, vh)
+    s.text(vx + 16, vy + 26, "rg-build-agent", size=12, weight=700, color=c["muted"], mono=True)
+    s.text(vx + 16, vy + 50, "Build machine: self-hosted agent", size=14, weight=700)
+    s.text(vx + 16, vy + 70, "Ubuntu 24.04 VM, Standard_B2ats_v2, SSH from your IP only", size=11.5, color=c["muted"])
+    tools = [("pytest", "unit tests"), ("Gitleaks", "gate 1"), ("Bandit", "gate 2"), ("pip-audit", "gate 3"),
+             ("Trivy", "gate 4 + SBOM"), ("Checkov", "gate 5"), ("ZAP + Java 17", "gate 6"), ("Terraform", "1.17.3"),
+             ("Azure CLI", "sign-in")]
+    tool_pos = []
+    for i, (t, sub) in enumerate(tools):
+        col, row = i % 3, i // 3
+        x = vx + 16 + col * 160
+        yy = vy + 88 + row * 52
+        tool_pos.append((x, yy))
+        s.rect(x, yy, 148, 42, rx=8, fill=c["bg"])
+        s.text(x + 12, yy + 18, t, size=12, weight=700, mono=True)
+        s.text(x + 12, yy + 34, sub, size=11, color=c["muted"])
 
-    # Stage 3: artifact gates
-    s3y = s2y + 98
-    stage(s3y, 112, "3  ARTIFACT GATES (parallel)")
-    art = [("Trivy image", "OS + Python packages; SBOM"), ("ZAP baseline", "container read-only, no caps")]
-    art_pos = []
-    for i, (n, sub) in enumerate(art):
-        x = cx + 30 + i * 256
-        yy = s3y + 38
-        art_pos.append((x, yy))
-        s.rect(x, yy, 242, 58, rx=8)
-        (s.icon_doc if i == 0 else s.icon_search)(x + 10, yy + 15, c["green"], 0.75)
-        s.text(x + 40, yy + 25, n, size=13, weight=700, mono=True)
-        s.text(x + 40, yy + 44, sub, size=11.5, color=c["muted"])
+    # tfstate
+    tx, ty, tw, th = zx + 20, vy + vh + 30, 240, 254
+    s.rect(tx, ty, tw, th)
+    s.text(tx + 16, ty + 26, "rg-tfstate", size=12, weight=700, color=c["muted"], mono=True)
+    s.icon_db(tx + 16, ty + 42, c["amber"])
+    s.text(tx + 52, ty + 62, "Terraform state", size=14, weight=700)
+    for i, l in enumerate(["Storage account, container", "tfstate. Shared keys off:", "sign-in with Entra ID only.",
+                           "Locked during a run, so two", "runs can't overwrite it."]):
+        s.text(tx + 16, ty + 100 + i * 20, l, size=12, color=c["muted"])
 
-    # Stage 4: quality gate
-    s4y = s3y + 126
-    stage(s4y, 76, "4  DECIDE")
-    gate_diamond(s, cx + 52, s4y + 46, "", size=11)
-    s.text(cx + 78, s4y + 42, "quality-gate needs every job above + the gate self-test", size=12.5, weight=600)
-    s.text(cx + 78, s4y + 60, "one PASS/BLOCKED verdict and a summary table in the run", size=11.5, color=c["muted"])
-
-    # Outputs and Azure
-    ox = 910
-    s.rect(ox, 214, 260, 150, stroke=c["green"])
-    s.icon_box(ox + 16, 230, c["green"])
-    s.text(ox + 52, 248, "Release candidate", size=14.5, weight=700)
-    for i, l in enumerate(["main only, after the quality gate", "fleet-status-image.tar", "sbom.cdx.json (CycloneDX)", "SHA256SUMS"]):
-        s.text(ox + 16, 280 + i * 20, l, size=12, color=c["muted"] if i == 0 else c["text"], mono=i > 0)
-
-    az = 420
-    s.rect(ox, az, 260, 310, dash=True, stroke=c["purple"])
-    s.icon_cloud(ox + 14, az + 14, c["purple"])
-    s.text(ox + 52, az + 34, "Azure target", size=14.5, weight=700)
-    s.text(ox + 16, az + 56, "infra/terraform · not deployed by CI", size=11.5, color=c["muted"])
-    az_items = ["App Service (Linux container)", "image pinned by @sha256 digest", "HTTPS only, TLS 1.3, no FTP",
-                "Entra ID sign-in required", "user-assigned managed identity", "health check on /healthz",
-                "logs to Log Analytics"]
-    for i, l in enumerate(az_items):
-        yy = az + 88 + i * 30
-        s.icon_check(ox + 26, yy - 4, c["purple"], r=7)
-        s.text(ox + 42, yy, l, size=12)
+    # app
+    px, py, pw, ph = zx + 280, ty, 240, 254
+    s.rect(px, py, pw, ph, stroke=c["green"])
+    s.text(px + 16, py + 26, "rg-<appName>", size=12, weight=700, color=c["muted"], mono=True)
+    s.icon_browser(px + 16, py + 42, c["green"])
+    s.text(px + 56, py + 62, "fleet-status web app", size=14, weight=700)
+    app_items = ["App Service plan F1 (free)", "Python 3.12, Gunicorn", "HTTPS only, TLS 1.3", "FTP and basic auth off",
+                 "health check on /health", "managed identity"]
+    for i, l in enumerate(app_items):
+        yy = py + 100 + i * 24
+        s.icon_check(px + 24, yy - 4, c["green"], r=7)
+        s.text(px + 40, yy, l, size=12)
 
     # Flows
-    s.line(f"M270 {s1y+80} H{cx+28}", color=c["green"])
-    s.line(f"M270 {s2y+50} H{cx+28}", color=c["accent"])
-    s.line(f"M{cx+cw/2} {s2y+84} V{s3y+36}", color=c["accent"])
-    s.line(f"M{cx+cw/2} {s3y+112} V{s4y}", color=c["muted"])
-    s.line(f"M{cx+cw-16} {s4y+40} C{cx+cw+20} {s4y+40} {ox-30} 300 {ox} 300", color=c["green"])
-    s.line(f"M{ox+130} 364 V{az}", color=c["purple"], dash=True)
-    s.text(ox + 140, 396, "terraform apply", size=11.5, color=c["purple"], weight=600)
-    s.text(ox + 140, 411, "(manual, optional)", size=11.5, color=c["muted"])
+    f_gh_ado = f"M{gx+gw} 230 H{dx-2}"
+    f_gh_act = f"M{gx+gw} 600 H{ax-2}"
+    f_ado_vm = f"M{dx+dw} {ado_pos[0]+32} C{dx+dw+30} {ado_pos[0]+32} {vx-30} {vy+120} {vx-2} {vy+120}"
+    f_vm_state = f"M{tx+tw/2} {vy+vh} V{ty-2}"
+    f_vm_app = f"M{px+pw/2} {vy+vh} V{py-2}"
+    s.line(f_gh_ado, color=c["muted"])
+    s.text((gx + gw + dx) / 2, 222, "push, PR", size=11, color=c["muted"], anchor="middle")
+    s.line(f_gh_act, color=c["muted"])
+    s.line(f_ado_vm, color=c["accent"])
+    s.text(612, 206, "jobs", size=11, color=c["accent"], anchor="middle", weight=600)
+    s.line(f"M{dx+dw} {ado_pos[1]+32} C{dx+dw+24} {ado_pos[1]+32} {vx-24} {vy+160} {vx-2} {vy+160}", color=c["amber"], dash=True)
+    s.text(612, 330, "token", size=11, color=c["amber"], anchor="middle", weight=600)
+    s.line(f_vm_state, color=c["amber"])
+    s.text(tx + tw / 2 + 8, vy + vh + 19, "state", size=11, color=c["amber"], weight=600)
+    s.line(f_vm_app, color=c["green"])
+    s.text(px + pw / 2 + 8, vy + vh + 19, "apply, deploy, ZAP scan", size=11, color=c["green"], weight=600)
 
-    cyc = 9.0
-    s.packet(f"M270 {s1y+80} L{cx+28} {s1y+80}", c["green"], dur=cyc, r=4.5, key_points="0;1;1", key_times=kt(0.12))
-    for i, (x, yy) in enumerate(src_pos):
-        s.glow(x - 2, yy - 2, 246, 60, c["green"], cyc, 0.12 + i * 0.03, 0.4, rx=9)
-    s.packet(f"M270 {s2y+50} L{cx+28} {s2y+50}", c["accent"], dur=cyc, r=4.5,
-             key_points="0;0;1;1", key_times=kt(0.18, 0.28))
-    s.packet(f"M{cx+cw/2} {s2y+84} L{cx+cw/2} {s3y+36}", c["accent"], dur=cyc, r=4.5,
-             key_points="0;0;1;1", key_times=kt(0.32, 0.42))
-    for i, (x, yy) in enumerate(art_pos):
-        s.glow(x - 2, yy - 2, 246, 62, c["green"], cyc, 0.44 + i * 0.03, 0.66, rx=9)
-    s.packet(f"M{cx+cw-16} {s4y+40} C{cx+cw+20} {s4y+40} {ox-30} 300 {ox} 300", c["green"], dur=cyc, r=4.5,
-             key_points="0;0;1;1", key_times=kt(0.68, 0.8))
-    s.glow(ox - 2, 212, 264, 154, c["green"], cyc, 0.8, 0.98)
+    cyc = 10.0
+    s.packet(f_gh_ado, c["accent"], dur=cyc, r=4.5, key_points="0;1;1", key_times=kt(0.1))
+    s.glow(dx + 12, ado_pos[0] - 2, dw - 24, 68, c["accent"], cyc, 0.1, 0.25, rx=9)
+    s.packet(f_ado_vm, c["accent"], dur=cyc, r=4.5, key_points="0;0;1;1", key_times=kt(0.18, 0.28))
+    for i, (x, yy) in enumerate(tool_pos[:7]):
+        s.glow(x - 2, yy - 2, 152, 46, c["green"], cyc, 0.28 + i * 0.03, 0.5, rx=9)
+    s.glow(dx + 12, ado_pos[2] - 2, dw - 24, 68, c["amber"], cyc, 0.5, 0.62, rx=9)
+    s.packet(f_vm_state, c["amber"], dur=cyc, r=4.5, key_points="0;0;1;1", key_times=kt(0.56, 0.64))
+    s.packet(f_vm_app, c["green"], dur=cyc, r=4.5, key_points="0;0;1;1", key_times=kt(0.64, 0.74))
+    s.glow(px - 2, py - 2, pw + 4, ph + 4, c["green"], cyc, 0.74, 0.96)
+    s.packet(f_gh_act, c["muted"], dur=cyc, r=4, key_points="0;1;1", key_times=kt(0.1))
 
-    # Legend
-    lgy = 790
-    x = 310
-    for col, label in [(c["green"], "gate / passing flow"), (c["accent"], "build"), (c["purple"], "Azure target (sample)"), (c["red"], "insecure fixtures")]:
+    lgy = 780
+    x = 290
+    for col, label in [(c["accent"], "pipeline run"), (c["green"], "gates and the app"), (c["amber"], "sign-in, state, approval"), (c["purple"], "Azure")]:
         s.add(f'<circle cx="{x}" cy="{lgy-4}" r="5" fill="{col}"/>')
         s.text(x + 12, lgy, label, size=12, color=c["muted"])
-        x += 190
+        x += 200
     return s.render()
 
 
@@ -636,113 +636,105 @@ def architecture(theme: str) -> str:
 # ---------------------------------------------------------------------------
 
 def pipeline(theme: str) -> str:
-    s = Svg(1200, 720, theme, "CI/CD pipeline as implemented in .github/workflows/ci.yml",
-            "Triggers: pull request, push to main, manual. Unit tests, then build. In parallel: secret scan, dependency "
-            "check, IaC scan and the gate self-test. After the build: Trivy with SBOM and the ZAP baseline scan. The "
-            "quality gate needs every job. On main it is followed by the release candidate job. The Azure Pipelines "
-            "templates mirror the same jobs and add an approval on the release stage; they are not run by this repository.")
+    s = Svg(1200, 740, theme, "CI/CD pipeline as implemented in azure-pipelines.yml",
+            "Triggers: push to main and pull requests. Stage 1 Checks: unit tests, gates 1 to 5 and an SBOM. Stage 2 "
+            "Plan: terraform plan saved as a file. Stage 3 Apply: waits for approval on the dev environment, then "
+            "applies that plan. Stage 4 Deploy: zips the app and deploys it to App Service. Stage 5 Scan: ZAP scans the "
+            "live site, gate 6. Pull requests run stages 1 and 2 only. GitHub Actions runs the same tests and gates and "
+            "a quality gate check.")
     c = s.c
-    header(s, "CI/CD", "What runs on every pull request",
-           ".github/workflows/ci.yml · 10 jobs · permissions: contents: read · no secrets")
+    header(s, "CI/CD", "Five stages, six gates, one approval",
+           "azure-pipelines.yml on the self-hosted agent · a stage starts only if the one before it passed")
 
-    cycle = 10.0
-    trig = [("pull_request", 150), ("push: main", 204), ("workflow_dispatch", 258)]
-    for name, y in trig:
-        s.pill(30, y, 170, 34, name, c["accent"], mono=True, size=12)
-    hub = (222, 221)
-    for _, y in trig:
-        s.line(f"M200 {y+17} C212 {y+17} 212 {hub[1]} {hub[0]} {hub[1]}", color=c["stroke"], arrow=False)
+    s.pill(30, 140, 150, 30, "push to main", c["accent"], size=12)
+    s.pill(30, 180, 150, 30, "pull request", c["accent"], size=12)
 
-    jw, jh = 250, 50
+    x0, sw_, gap = 200, 180, 12
+    xs = [x0 + i * (sw_ + gap) for i in range(5)]
+    stages = [("1  Checks", "tests + gates 1-5"), ("2  Plan", "terraform plan"), ("3  Apply", "after approval"),
+              ("4  Deploy", "code to App Service"), ("5  Scan", "gate 6 on live site")]
+    sy, sh = 130, 64
+    for i, ((t, sub), x) in enumerate(zip(stages, xs)):
+        col = c["amber"] if i == 2 else c["accent"]
+        s.rect(x, sy, sw_, sh, stroke=col, sw=1.6)
+        s.text(x + 14, sy + 26, t, size=14, weight=700)
+        s.text(x + 14, sy + 47, sub, size=11.5, color=c["muted"])
+        if i < 4:
+            s.line(f"M{x+sw_} {sy+sh/2} H{x+sw_+gap-1}", color=c["muted"])
+    s.line(f"M180 155 H{x0-2}", color=c["muted"])
+    s.line(f"M180 195 C190 195 190 170 {x0-2} 168", color=c["muted"])
 
-    def job(x, y, name, sub, col=None, dashed=False, w=jw):
-        s.rect(x, y, w, jh, stroke=col, dash=dashed)
-        s.text(x + 14, y + 21, name, size=13.5, weight=700, mono=True)
-        s.text(x + 14, y + 39, sub, size=11.5, color=c["muted"])
+    steps = [
+        [("Unit tests", "pytest, 12 tests"), ("1 Secrets", "Gitleaks, all commits"), ("2 Risky code", "Bandit"),
+         ("3 Libraries", "pip-audit"), ("4 Libraries", "Trivy, HIGH+ fixable"), ("SBOM", "Trivy, CycloneDX"),
+         ("5 Infrastructure", "fmt, validate, Checkov")],
+        [("terraform init", "state in Azure Storage"), ("terraform plan", "what would change"), ("Save the plan", "tfplan + lock file")],
+        [("Wait for approval", "environment: dev"), ("terraform apply", "exactly the saved plan")],
+        [("Zip app/", "ArchiveFiles@2"), ("Deploy", "AzureWebApp@1")],
+        [("Wait for /health", "free plan wakes up"), ("6 Live website", "ZAP: Medium+ fails"), ("Save the report", "zap-report artifact")],
+    ]
+    step_y0, step_h, step_gap = 214, 44, 8
+    pos = []
+    for si, (col_steps, x) in enumerate(zip(steps, xs)):
+        for j, (t, sub) in enumerate(col_steps):
+            yy = step_y0 + j * (step_h + step_gap)
+            gate = t[0].isdigit()
+            color = c["green"] if gate else (c["amber"] if t.startswith("Wait for approval") else None)
+            s.rect(x, yy, sw_, step_h, rx=8, stroke=color)
+            if t.startswith("Wait for approval"):
+                s.icon_lock(x + 10, yy + 10, c["amber"], 0.75)
+                tx_ = x + 34
+            else:
+                tx_ = x + 12
+            s.text(tx_, yy + 18, t, size=12.5, weight=700)
+            s.text(tx_, yy + 35, sub, size=11, color=c["muted"])
+            pos.append((si, x, yy))
 
-    colA = 260
-    rowsA = [("unit-tests", "pip --require-hashes, pytest"), ("secret-scan", "Gitleaks, full history"),
-             ("dependency-scan", "pip-audit, lock files"), ("iac-scan", "terraform validate, Checkov"),
-             ("gate-self-test", "every gate must block fixtures")]
-    ya = [130 + i * 70 for i in range(len(rowsA))]
-    for (n, sub), y in zip(rowsA, ya):
-        job(colA, y, n, sub, col=c["purple"] if n == "gate-self-test" else None)
-    colB = 560
-    job(colB, ya[0], "build", "docker build, save image.tar")
-    colC = 860
-    job(colC, ya[0] - 22, "trivy", "fs + image gates, SBOM", w=260)
-    job(colC, ya[0] + 40, "dast", "ZAP baseline vs container", w=260)
+    # PR / main brackets
+    by = 590
+    s.add(f'<path d="M{xs[0]} {by} V{by+8} H{xs[1]+sw_} V{by}" fill="none" stroke="{c["accent"]}" stroke-width="1.4"/>')
+    s.text(xs[0] + 4, by + 26, "pull request: stages 1-2 only, Azure is not changed", size=12, color=c["accent"], weight=600)
+    s.add(f'<path d="M{xs[2]} {by} V{by+8} H{xs[4]+sw_} V{by}" fill="none" stroke="{c["green"]}" stroke-width="1.4"/>')
+    s.text(xs[2] + 4, by + 26, "push to main continues: approve, apply, deploy, scan", size=12, color=c["green"], weight=600)
 
-    # fan-out
-    fan = []
-    for y in ya:
-        d = f"M{hub[0]} {hub[1]} C240 {hub[1]} 240 {y+jh/2} {colA} {y+jh/2}"
-        s.line(d, color=c["stroke"])
-        fan.append(d)
-    s.line(f"M{colA+jw} {ya[0]+25} H{colB-2}", color=c["muted"])
-    b2t = f"M{colB+jw} {ya[0]+25} C{colB+jw+40} {ya[0]+25} {colC-40} {ya[0]+3} {colC} {ya[0]+3}"
-    b2d = f"M{colB+jw} {ya[0]+25} C{colB+jw+40} {ya[0]+25} {colC-40} {ya[0]+65} {colC} {ya[0]+65}"
-    s.line(b2t, color=c["muted"])
-    s.line(b2d, color=c["muted"])
-
-    # quality gate
-    qx, qy = 720, 470
-    gate_diamond(s, qx, qy, "", size=14)
-    s.rect(qx + 30, qy - 30, 380, 60, stroke=c["amber"])
-    s.text(qx + 46, qy - 7, "quality-gate", size=14, weight=700, mono=True)
-    s.text(qx + 46, qy + 14, "needs all 8 jobs; table in the run summary", size=11.5, color=c["muted"])
-    fan_in = []
-    for y in ya[1:]:
-        d = f"M{colA+jw} {y+jh/2} C{colA+jw+120} {y+jh/2} {qx-120} {qy} {qx-18} {qy}"
-        s.line(d, color=c["stroke"], arrow=False)
-        fan_in.append(d)
-    d_t = f"M{colC+130} {ya[0]+90} C{colC+130} {qy-120} {qx} {qy-120} {qx} {qy-18}"
-    s.line(d_t, color=c["stroke"], arrow=False)
-    fan_in.append(d_t)
-
-    # release
-    rx, ry = 870, 560
-    s.rect(rx, ry, 290, 64, dash=True, stroke=c["green"])
-    s.text(rx + 14, ry + 25, "release", size=14, weight=700, mono=True)
-    s.text(rx + 84, ry + 25, "main only", size=12, color=c["green"], weight=600)
-    s.text(rx + 14, ry + 46, "image + SBOM + SHA256SUMS artifact", size=11.5, color=c["muted"])
-    s.line(f"M{qx+410} {qy+12} C{qx+440} {qy+12} {rx+140} {ry-30} {rx+140} {ry-2}", color=c["muted"])
-
-    # packets
-    for i, d in enumerate(fan):
-        s.packet(d, c["accent"], dur=cycle, r=4, key_points="0;1;1", key_times=kt(0.12 + i * 0.015))
-    for i, d in enumerate(fan_in):
-        s.packet(d, c["green"], dur=cycle, r=4, key_points="0;0;1;1", key_times=kt(0.48 + i * 0.02, 0.66))
-    s.packet(f"M{colB+jw} {ya[0]+25} C{colB+jw+40} {ya[0]+25} {colC-40} {ya[0]+3} {colC} {ya[0]+3}", c["accent"], dur=cycle, r=4,
-             key_points="0;0;1;1", key_times=kt(0.24, 0.32))
-    s.packet(f"M{colB+jw} {ya[0]+25} C{colB+jw+40} {ya[0]+25} {colC-40} {ya[0]+65} {colC} {ya[0]+65}", c["accent"], dur=cycle, r=4,
-             key_points="0;0;1;1", key_times=kt(0.24, 0.32))
-    for i, y in enumerate(ya):
-        s.glow(colA - 2, y - 2, jw + 4, jh + 4, c["green"], cycle, 0.16 + i * 0.03, 0.66, rx=11)
-    s.glow(colB - 2, ya[0] - 2, jw + 4, jh + 4, c["green"], cycle, 0.22, 0.66, rx=11)
-    s.glow(colC - 2, ya[0] - 24, 264, jh + 4, c["green"], cycle, 0.34, 0.66, rx=11)
-    s.glow(colC - 2, ya[0] + 38, 264, jh + 4, c["green"], cycle, 0.38, 0.66, rx=11)
-    s.glow(qx + 28, qy - 32, 384, 64, c["amber"], cycle, 0.68, 0.82)
-    s.glow(rx - 2, ry - 2, 294, 68, c["green"], cycle, 0.84, 0.98)
-
-    # Azure lane
-    ly = 560
-    s.rect(30, ly, 810, 130, fill=c["bg"], dash=True)
-    s.text(46, ly + 26, "pipelines/azure-devops/", size=13.5, weight=700, mono=True)
-    s.text(250, ly + 26, "same scripts as Azure Pipelines templates; not run by this repo's CI", size=12, color=c["muted"])
-    steps = [("SecurityGates stage", "9 job templates", c["accent"]), ("Environment approval", "fleet-status-release", c["amber"]),
-             ("Release stage", "main, after all gates", c["green"])]
-    for i, (t, sub, col) in enumerate(steps):
-        x = 46 + i * 266
-        s.rect(x, ly + 44, 244, 66, stroke=col, dash=True)
+    # GitHub lane
+    ly = 640
+    s.rect(30, ly, 1140, 76, fill=c["bg"], dash=True)
+    s.text(46, ly + 26, ".github/workflows/ci.yml", size=13, weight=700, mono=True)
+    s.text(46, ly + 46, "every PR, two jobs in parallel", size=11.5, color=c["muted"])
+    gh = [("Tests and gates 1-5", "same commands, SBOM"), ("Gate 6 - ZAP", "app started on the runner"),
+          ("Quality gate", "required to merge main")]
+    for i, (t, sub) in enumerate(gh):
+        x = 300 + i * 290
+        col = c["amber"] if i == 2 else c["green"]
+        s.rect(x, ly + 14, 250, 48, rx=8, stroke=col)
+        s.text(x + 14, ly + 34, t, size=12.5, weight=700)
+        s.text(x + 14, ly + 52, sub, size=11, color=c["muted"])
+        if i == 0:
+            s.text(x + 270, ly + 43, "+", size=18, weight=700, color=c["muted"], anchor="middle")
         if i == 1:
-            s.icon_lock(x + 14, ly + 58, col, 0.8)
-        else:
-            s.icon_gear(x + 12, ly + 58, col, 0.8)
-        s.text(x + 44, ly + 72, t, size=13, weight=700)
-        s.text(x + 44, ly + 92, sub, size=11.5, color=c["muted"])
-        if i < 2:
-            s.line(f"M{x+244} {ly+77} H{x+264}", color=c["muted"])
+            s.line(f"M{x+250} {ly+38} H{x+288}", color=c["muted"])
+
+    # Motion: a run moves through the stages, pausing at the approval.
+    cycle = 14.0
+    path = f"M{180} 155 H{xs[4]+sw_/2}"
+    stage_mid = [x + sw_ / 2 for x in xs]
+    total = (stage_mid[4] - 180)
+    kp = [(m - 180) / total for m in stage_mid]
+    s.packet(path, c["green"], dur=cycle, r=5,
+             key_points=f"0;{kp[0]:.3f};{kp[0]:.3f};{kp[1]:.3f};{kp[1]:.3f};{kp[2]:.3f};{kp[2]:.3f};{kp[3]:.3f};{kp[3]:.3f};1;1",
+             key_times=kt(0.04, 0.3, 0.34, 0.42, 0.46, 0.64, 0.68, 0.74, 0.78))
+    windows = {0: (0.04, 0.30), 1: (0.34, 0.42), 2: (0.46, 0.64), 3: (0.68, 0.74), 4: (0.78, 0.94)}
+    for si, x, yy in pos:
+        a, b = windows[si]
+        col_steps = steps[si]
+        j = [p for p in pos if p[0] == si].index((si, x, yy))
+        start = a + (b - a) * j / max(len(col_steps), 1)
+        color = c["amber"] if (si == 2 and j == 0) else c["green"]
+        s.glow(x - 2, yy - 2, sw_ + 4, step_h + 4, color, cycle, start, 0.97, rx=9)
+    for i, x in enumerate(xs):
+        a, b = windows[i]
+        s.glow(x - 2, sy - 2, sw_ + 4, sh + 4, c["amber"] if i == 2 else c["green"], cycle, a, 0.97, rx=11)
     return s.render()
 
 

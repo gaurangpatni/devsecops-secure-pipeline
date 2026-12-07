@@ -1,0 +1,59 @@
+# ZAP scan plan (ZAP "Automation Framework"). The pipeline runs it with:
+#   zap.sh -cmd -autorun security/zap-plan.yaml
+# TARGET_URL and REPORT_DIR come from environment variables set by the
+# pipeline, so the same plan scans the live Azure app (Azure DevOps) and a
+# copy of the app started on the build machine (GitHub Actions).
+#
+# This is a "baseline" scan: ZAP visits the pages and looks at what comes
+# back (headers, cookies, error messages). It sends no attacks, so it is safe
+# to run against your own live site on every deployment.
+
+env:
+  contexts:
+    - name: fleet-status
+      urls:
+        - ${TARGET_URL}
+  parameters:
+    failOnError: true # stop if the plan itself cannot run (for example, site down)
+    failOnWarning: false
+    progressToStdout: true
+
+jobs:
+  # Look at responses without attacking (passive scanning).
+  - type: passiveScan-config
+    parameters:
+      maxAlertsPerRule: 10
+
+  # Visit every endpoint once. The app is an API with no links between pages,
+  # so these requests make sure ZAP sees all of them.
+  - type: requestor
+    requests:
+      - url: ${TARGET_URL}/
+      - url: ${TARGET_URL}/health
+      - url: ${TARGET_URL}/vehicles
+      - url: ${TARGET_URL}/vehicles/RT-101
+      - url: ${TARGET_URL}/vehicles/RT-999
+
+  # Follow any links ZAP can find, for at most one minute.
+  - type: spider
+    parameters:
+      maxDuration: 1
+
+  # Wait until ZAP has finished checking every response it collected.
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+
+  # Write a report you can open in a browser. The pipeline publishes it.
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: ${REPORT_DIR}
+      reportFile: zap-report
+      reportTitle: fleet-status ZAP baseline scan
+
+  # The gate: any finding rated Medium or High fails the pipeline.
+  # Low and Informational findings appear in the report but do not fail it.
+  - type: exitStatus
+    parameters:
+      errorLevel: Medium

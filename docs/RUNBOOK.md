@@ -1,262 +1,545 @@
-# Runbook: run the gates, see them block, use them in Azure DevOps
+# Runbook: build and run the pipeline yourself
 
-> **What has been run where.** The GitHub Actions workflow (`.github/workflows/ci.yml`) runs every gate on every pull request in this repository. **Part C (Azure DevOps) has not been executed by this repository's CI**: the templates call the same scripts, and the steps below follow the current Azure DevOps UI, but check each expected result as you go and use the troubleshooting table if something differs.
+This guide starts from nothing and ends with the fleet-status app running on Azure, deployed by an Azure DevOps pipeline that blocks insecure changes. You don't need to know Azure, Terraform or Linux. Every step says **what to do**, **why**, and **how to check it worked**.
+
+**Time:** about 2 hours the first time.
+**Cost:** can be zero on an Azure free account. Read [Part L](#part-l-costs-and-clean-up) before you start.
 
 ## Contents
 
-- [Before you start](#before-you-start)
-- [Part A. Run the app and every gate locally](#part-a-run-the-app-and-every-gate-locally)
-- [Part B. See the gates block a bad change](#part-b-see-the-gates-block-a-bad-change)
-- [Part C. Run the same gates in Azure DevOps](#part-c-run-the-same-gates-in-azure-devops)
-- [Teardown](#teardown)
-- [Troubleshooting](#troubleshooting)
-
-## Before you start
-
-| What | Why |
-|---|---|
-| A GitHub account with your copy of this repository (public) | Parts B and C. GitHub Actions is free for public repositories. |
-| A Linux x86_64 terminal with **Python 3.13**, **Docker**, `git` and `curl` | Part A. The tool binaries are pinned for Linux x86_64. On Windows use WSL 2 (Ubuntu); on a Mac use GitHub Codespaces. |
-| (Part C only) A Microsoft account | To create a free Azure DevOps organization. No Azure subscription is needed. |
-
-**Easiest option: GitHub Codespaces.** On your repository page click **Code > Codespaces > Create codespace on main**. It has Docker, git and curl. If `python3 --version` shows something other than 3.13, the app tests still run; the tool installs need 3.13 only for the hash-locked scanner file, see the troubleshooting table.
-
-**Conventions:** lines starting with `#` inside a code block are comments. Every step shows the command and the **expected result**. Run all commands from the repository root.
-
----
-
-## Part A. Run the app and every gate locally
-
-### A1. Get the code and create a virtual environment
-
-```bash
-git clone https://github.com/<your-user>/devsecops-secure-pipeline.git
-cd devsecops-secure-pipeline
-python3 -m venv .venv
-source .venv/bin/activate
-python --version
-```
-
-**Expected:** `Python 3.13.x`. Your prompt starts with `(.venv)`.
-
-### A2. Install the scanners
-
-```bash
-bash scripts/install-tools.sh
-```
-
-**What it does:** downloads Gitleaks 8.30.1, Trivy 0.77.0 and Terraform 1.17.3 into `.tools/bin`, checks each file against a SHA-256 written in the script, then installs Checkov 3.4.14 and pip-audit 2.10.1 into the venv from `security/ci-tools.txt` (hash-locked).
-
-**Expected:** the last lines print the versions, for example `8.30.1`, `Version: 0.77.0`, `Terraform v1.17.3`, `3.4.14`, `pip-audit 2.10.1`. Add the tools to your shell:
-
-```bash
-export PATH="$PWD/.tools/bin:$PATH"
-```
-
-### A3. Unit tests and the app
-
-```bash
-bash scripts/unit-tests.sh
-```
-
-**Expected:** `17 passed`. To try the app itself:
-
-```bash
-cd app && gunicorn --config gunicorn.conf.py "fleet_status:create_app()" &
-cd ..
-sleep 2
-curl -i http://127.0.0.1:8080/api/v1/vehicles/rt-0001
-kill %1
-```
-
-**Expected:** `HTTP/1.1 200 OK`, headers including `Content-Security-Policy: default-src 'none'; ...`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, and a JSON body for vehicle `rt-0001`.
-
-### A4. Source gates
-
-```bash
-bash scripts/gate-secrets.sh
-bash scripts/gate-dependencies.sh
-bash scripts/gate-iac.sh
-bash scripts/gate-trivy.sh fs
-```
-
-**Expected**, one line per gate at the end of its output:
-
-| Gate | Expected result line |
-|---|---|
-| Secrets | `[PASS] Secret scan (Gitleaks): no secrets in any commit` |
-| Dependencies | `No known vulnerabilities found` then `[PASS] Dependency check (pip-audit)...` |
-| IaC | `Success! The configuration is valid.`, then Checkov `Failed checks: 0` for dockerfile, terraform, github_actions and azure_pipelines (terraform shows `Skipped checks: 5`, the inline skips with reasons), then `[PASS] IaC scan (Checkov)...` |
-| Trivy fs | a table per lock file with `Total: 0`, then `[PASS] Trivy filesystem (Trivy)...` |
-
-Reports are in `reports/`.
-
-### A5. Build the image, scan it, run the DAST scan
-
-```bash
-bash scripts/build-image.sh
-bash scripts/gate-trivy.sh image fleet-status-image.tar
-bash scripts/gate-dast.sh image fleet-status:ci
-```
-
-**Expected:**
-
-- Build: ends with `user=10001:10001` and the size of `fleet-status-image.tar`.
-- Trivy image: `Detected OS family="alpine"`, a table with `Total: 0` for the OS packages and the Python packages, `[PASS] Trivy image (Trivy)...`, and `reports/sbom.cdx.json` exists.
-- DAST: the script starts the container read-only with no capabilities, waits for `healthy`, pulls `ghcr.io/zaproxy/zaproxy:2.17.1` (about 1.5 GB the first time), and ZAP prints a list of `PASS:` rules ending in a line like `FAIL-NEW: 0 FAIL-INPROG: 0 WARN-NEW: 0 ... PASS: 6x`, then `[PASS] DAST (OWASP ZAP baseline)...`. Open `reports/zap/zap-report.html` in a browser for the full report.
-
-### A6. Gate self-test
-
-```bash
-bash scripts/self-test.sh
-```
-
-**Expected:** each gate prints `[FAIL] ...` for its own run (that is the gate blocking), followed by the self-test verdict `[PASS] <gate>: blocked as expected (exit 1, matched '<rule>')`. The final table has five `PASS` rows and the last line is `Self-test passed: every gate blocked its insecure fixture.` Without Docker, run `bash scripts/self-test.sh secrets dependencies iac trivy`.
-
-### A7. The quality-gate summary (optional)
-
-```bash
-GATE_UNIT_TESTS=success GATE_SECRET_SCAN=success GATE_DEPENDENCY_SCAN=success GATE_IAC_SCAN=success \
-GATE_BUILD=success GATE_TRIVY=success GATE_DAST=success GATE_SELF_TEST=success \
-python3 scripts/quality_gate.py reports
-```
-
-**Expected:** `**Quality gate: PASSED.**` and a table with a findings column per gate. Change one value to `failure` to see `BLOCKED by: ...` and exit code 1.
-
----
-
-## Part B. See the gates block a bad change
-
-### B1. Make the quality gate a required check (once)
-
-1. Make sure CI has run at least once on `main` (the **Actions** tab shows a green `ci` run). GitHub only offers checks it has seen.
-2. **Settings > Rules > Rulesets > New ruleset > New branch ruleset.**
-3. Name: `main`. Enforcement status: **Active**. Target branches: **Add target > Include default branch**.
-4. Tick **Require a pull request before merging** and **Require status checks to pass**. Under the latter click **Add checks**, type `Quality gate` and select it.
-5. **Create**.
-
-**Expected:** the ruleset is listed as Active. From now on a PR cannot be merged unless `Quality gate` passed.
-
-### B2. Open a pull request that adds a leaked secret and insecure code
-
-In Codespaces or your local clone:
-
-```bash
-git switch -c demo/blocked-change
-cp examples/insecure/secrets/app-settings.env app/settings.env
-cp examples/insecure/python/requirements.txt.fixture app/requirements-legacy.txt
-cp examples/insecure/terraform/main.tf infra/terraform/legacy.tf
-git add app/settings.env app/requirements-legacy.txt infra/terraform/legacy.tf
-git commit -m "demo: change the gates must block"
-git push -u origin demo/blocked-change
-```
-
-On GitHub, click **Compare & pull request**, then **Create pull request**. (Without a terminal: on GitHub use **Add file > Create new file**, name it `app/settings.env`, paste the content of `examples/insecure/secrets/app-settings.env`, choose **Create a new branch** and **Propose changes**.)
-
-### B3. What fails and where
-
-Open the PR's **Checks** tab after about five minutes.
-
-| Job | Result | What you see |
+| Part | What you do | Where |
 |---|---|---|
-| Secret scan (Gitleaks) | failed | `RuleID: generic-api-key`, `File: app/settings.env`, `Secret: REDACTED` |
-| Dependency check (pip-audit) | passed | it audits `app/requirements.txt` and `requirements-dev.txt` only; the new file is not one of them |
-| Trivy (filesystem, image, SBOM) | failed | `app/requirements-legacy.txt` table with `CRITICAL`/`HIGH` CVEs for `pyyaml`, `jinja2`, `requests` and their fixed versions |
-| IaC scan (Terraform + Checkov) | failed | `terraform validate` passes, then Checkov lists `CKV_AZURE_14`, `CKV_AZURE_15`, `CKV_AZURE_78` ... for `azurerm_linux_web_app.insecure` |
-| Gate self-test | passed | the gates still block their fixtures |
-| Quality gate | failed | the run **Summary** shows `Quality gate: BLOCKED by: Secret scan (Gitleaks), IaC scan (Terraform + Checkov), Trivy (filesystem + image)` |
-| Release candidate | not run | it only runs on `main` |
+| [A](#part-a-what-you-need) | Get the three free accounts | Browser |
+| [B](#part-b-copy-the-code-to-your-github) | Copy the code to your GitHub | GitHub |
+| [C](#part-c-create-storage-for-terraforms-memory) | Create storage for Terraform's memory (the "state") | Azure Cloud Shell |
+| [D](#part-d-create-the-build-machine) | Create a small Linux machine to run the pipeline | Azure portal |
+| [E](#part-e-install-the-tools-on-the-build-machine) | Install the security tools on it | SSH to the machine |
+| [F](#part-f-join-the-build-machine-to-azure-devops) | Join it to Azure DevOps as a self-hosted agent | Azure DevOps + SSH |
+| [G](#part-g-let-the-pipeline-sign-in-to-azure) | Let the pipeline sign in to Azure without a password | Azure DevOps + Cloud Shell |
+| [H](#part-h-add-an-approval-before-changes) | Add a "person must approve" step before Azure is changed | Azure DevOps |
+| [I](#part-i-set-your-values-and-run-the-pipeline) | Set your values and run the pipeline | GitHub + Azure DevOps |
+| [J](#part-j-watch-each-gate-block-a-bad-change) | Watch each gate block a bad change | GitHub |
+| [K](#part-k-if-something-goes-wrong) | If something goes wrong | |
+| [L](#part-l-costs-and-clean-up) | Costs and clean-up | |
 
-The PR page shows **Merging is blocked** because the required check failed.
+## How the pieces fit
 
-### B4. Clean up the demo
+```text
+ You change code on GitHub
+          │
+          ▼
+ Azure DevOps pipeline (azure-pipelines.yml) ──runs on──► your build machine (Azure VM, Part D-F)
+   1. Checks  : unit tests + gates 1-5 on the code      (tools installed in Part E)
+   2. Plan    : Terraform works out what it would change
+   3. Apply   : a person approves (Part H), Terraform creates the web app
+   4. Deploy  : the app's code is uploaded
+   5. Scan    : gate 6, ZAP tests the live website
+          │
+          ▼
+ https://<your-app>.azurewebsites.net   (Azure App Service, free F1 plan)
+```
 
-Close the pull request **without merging** and click **Delete branch**. Do not merge it: the secret would enter `main`'s history and the secret scan would fail on every later run until history is rewritten.
+A pull request runs only stages 1 and 2, so nothing in Azure changes until the change is merged into `main`. GitHub also runs the same tests and gates on its own machines (`.github/workflows/ci.yml`), so every pull request shows a result on GitHub too.
 
----
+**Words you'll meet**
 
-## Part C. Run the same gates in Azure DevOps
-
-> Not executed by this repository's CI. Free tier: Microsoft-hosted parallel jobs for a new organization may need a free grant request (see the troubleshooting table).
-
-### C1. Create an organization and a project
-
-1. Go to <https://dev.azure.com> and sign in with a Microsoft account.
-2. **New organization** (or use an existing one). Accept the terms.
-3. **New project**: name `fleet-status`, visibility **Private**, **Create**.
-
-**Expected:** an empty project with Boards, Repos, Pipelines in the left menu.
-
-### C2. Bring in the code
-
-Either import it into Azure Repos:
-
-1. **Repos > Files > Import a repository**. Clone URL: `https://github.com/<your-user>/devsecops-secure-pipeline.git`. **Import**.
-
-or keep it on GitHub and connect it in C4 (choose **GitHub** as the source; Azure DevOps installs the Azure Pipelines GitHub App on the repository you pick).
-
-**Expected (import):** Repos shows the same files as GitHub, including `pipelines/azure-devops/`.
-
-### C3. Create the release environment with an approval
-
-1. **Pipelines > Environments > New environment**. Name: `fleet-status-release`. Resource: **None**. **Create**.
-2. In the environment, click **⋮ (More actions) > Approvals and checks > +** (or **Add check**), choose **Approvals**, add yourself as approver, **Create**.
-
-**Expected:** the environment lists one check, "Approval".
-
-### C4. Create the pipeline
-
-1. **Pipelines > Pipelines > New pipeline** (or **Create pipeline**).
-2. **Where is your code?** **Azure Repos Git** (or **GitHub**), then pick the repository.
-3. **Configure your pipeline:** **Existing Azure Pipelines YAML file**. Branch `main`, path `/pipelines/azure-devops/azure-pipelines.yml`. **Continue**.
-4. Review the YAML, then **Run**.
-
-**Expected:** the run page shows two stages, **Security gates** and **Release candidate**.
-
-### C5. What each stage shows
-
-| Stage | Jobs | What you see |
-|---|---|---|
-| Security gates | Unit tests, Secret scan, Dependency check, IaC scan, Build image, Trivy, DAST, Gate self-test, Quality gate | Each job log shows the same `[PASS] ...` lines as Part A. The **Tests** tab shows pytest and Checkov results. **Extensions** (or **Summary**) shows the quality-gate table. Artifacts: `image`, `sbom`, `reports-*`. |
-| Release candidate | Release candidate (deployment job) | Waits with **Review**: approve it. Then publishes `release-candidate` (image, SBOM, `SHA256SUMS`). Runs only on `main` and only if every gate passed. |
-
-The first run may ask you to **Permit** the pipeline to use the `fleet-status-release` environment; click **View > Permit**.
-
-### C6. Block pull requests in Azure Repos (optional)
-
-**Repos > Branches > main > ⋮ > Branch policies > Build Validation > +**, pick the pipeline, **Policy requirement: Required**. A PR into `main` now needs the Security gates stage to pass. Repeat Part B there to see it block.
-
----
-
-## Teardown
-
-| What | How |
+| Word | Meaning |
 |---|---|
-| Local tools, venv and reports | `deactivate; rm -rf .venv .tools reports fleet-status-image.tar` |
-| Local Docker images | `docker rmi fleet-status:ci ghcr.io/zaproxy/zaproxy:2.17.1` |
-| Codespace | github.com/codespaces > **⋯ > Delete** (free hours are counted while it exists) |
-| Demo branch and PR | Close without merging, delete the branch (B4) |
-| Ruleset | Settings > Rules > Rulesets > `main` > delete (only if you no longer want merge blocking) |
-| Azure DevOps project | Project settings > Overview > **Delete** |
+| Pipeline | A list of steps that runs by itself every time the code changes |
+| Gate | A step that stops the pipeline when it finds a problem |
+| Agent | The machine that runs the pipeline's steps. "Self-hosted" means it's your machine, not Microsoft's |
+| Terraform | A tool that creates cloud resources from text files (`infra/*.tf`), so the setup is repeatable and reviewable |
+| State | Terraform's record of what it created. It must be kept somewhere safe and shared, so we put it in Azure Storage |
+| Service connection | How Azure DevOps signs in to your Azure subscription |
+| Resource group | A folder in Azure. Delete the folder and everything in it is deleted |
 
-Nothing in this repository creates billed cloud resources. If you applied `infra/terraform` by hand, run `terraform destroy` (see `infra/README.md`).
+---
 
-## Troubleshooting
+## Part A: What you need
+
+Create these accounts first. All three have a free option.
+
+| Account | Why you need it | Sign up |
+|---|---|---|
+| **GitHub** | Holds the code. Azure DevOps reads it from here. | [github.com/signup](https://github.com/signup) |
+| **Azure** subscription | Runs the build machine, the Terraform state storage and the web app. A free account gives free VM hours for 12 months and a USD 200 credit for 30 days. | [Azure free account](https://azure.microsoft.com/free/) |
+| **Azure DevOps** organization | Runs the pipeline and asks for approval before changes. 1 self-hosted agent job is free, with no minute limit. | [Create an organization](https://learn.microsoft.com/azure/devops/organizations/accounts/create-organization) |
+
+Then, in Azure DevOps, create a project:
+
+1. Go to `https://dev.azure.com/<your-organization>` and select **+ New project**.
+2. Name it `fleet-status`, keep **Private**, select **Create**.
+
+*Why:* a project holds the pipeline, its connections and its approvals. [Create a project](https://learn.microsoft.com/azure/devops/organizations/projects/create-project)
+
+**On your own computer** you need only a web browser and a terminal that has `ssh`. Windows 10/11 has `ssh` built in: use **PowerShell** or [Windows Terminal](https://learn.microsoft.com/windows/terminal/install). Everything else is installed on the build machine.
+
+---
+
+## Part B: Copy the code to your GitHub
+
+1. Open [github.com/gaurangpatni/devsecops-secure-pipeline](https://github.com/gaurangpatni/devsecops-secure-pipeline).
+2. Select **Fork** → **Create fork**.
+
+*Why:* the pipeline runs on changes to *your* copy, and you need to be able to edit it.
+
+*Check:* you have `https://github.com/<your-user>/devsecops-secure-pipeline`. Open the **Actions** tab and select **I understand my workflows, go ahead and enable them**, so GitHub's checks run on your copy too.
+
+---
+
+## Part C: Create storage for Terraform's memory
+
+Terraform writes down what it created in a **state file**. If that file sits only on one machine it can be lost, and two runs at the same time could overwrite each other. An Azure Storage account keeps it safe, locks it during a run, and lets the pipeline sign in to it without a key.
+
+We use **Azure Cloud Shell**: a terminal in the browser that is already signed in to your Azure account, so there is nothing to install.
+
+1. Open the [Azure portal](https://portal.azure.com) and select the **Cloud Shell** icon (`>_`) in the top bar. Choose **Bash**. If it asks about storage, choose **No storage account required** and select your subscription.
+2. Pick a storage account name: 3-24 characters, **lowercase letters and numbers only**, unique across all of Azure. For example `sttfstate` + your initials + 4 digits: `sttfstategp4821`.
+3. Paste this, with your name in the first line:
+
+```bash
+STATE_SA=sttfstategp4821          # <-- your storage account name
+az group create --name rg-tfstate --location centralindia
+az storage account create --name "$STATE_SA" --resource-group rg-tfstate \
+  --location centralindia --sku Standard_LRS \
+  --min-tls-version TLS1_2 --allow-blob-public-access false \
+  --allow-shared-key-access false
+az storage container-rm create --storage-account "$STATE_SA" \
+  --resource-group rg-tfstate --name tfstate
+```
+
+*What each line does:*
+
+- `az group create` makes a resource group (a folder) called `rg-tfstate` for the state, separate from the app, so deleting the app never deletes its history.
+- `az storage account create` makes the storage. `Standard_LRS` is the cheapest copy option. The last three settings turn off old TLS, public access and **shared keys** (master passwords for the whole account). With shared keys off, only signed-in identities with a role can read the state.
+- `az storage container-rm create` makes a container (a folder inside the storage) called `tfstate`. It's created through Azure Resource Manager, so it works even with shared keys off.
+
+*Check:* the last command prints JSON containing `"name": "tfstate"`.
+
+*Write down* your storage account name. You need it in Part G and Part I.
+
+Docs: [Store Terraform state in Azure Storage](https://learn.microsoft.com/azure/developer/terraform/store-state-in-azure-storage), [Azure Cloud Shell](https://learn.microsoft.com/azure/cloud-shell/overview)
+
+---
+
+## Part D: Create the build machine
+
+The pipeline needs a machine to run on. Microsoft offers hosted machines, but **new Azure DevOps organizations get no free Microsoft-hosted jobs until they request them**, while **1 self-hosted job is free with no time limit**. A small Linux VM that you set up once is also where the security tools live, so every run uses the same versions.
+
+Docs: [Free parallel jobs](https://learn.microsoft.com/azure/devops/pipelines/licensing/concurrent-jobs), [Create a Linux VM in the portal](https://learn.microsoft.com/azure/virtual-machines/linux/quick-create-portal)
+
+1. In the Azure portal, search for **Virtual machines** → **+ Create** → **Azure virtual machine**.
+2. **Basics** tab:
+
+| Field | Value | Why |
+|---|---|---|
+| Resource group | **Create new**: `rg-build-agent` | Its own folder, easy to delete later |
+| Virtual machine name | `vm-build-agent` | |
+| Region | `(Asia Pacific) Central India` (or the region nearest you) | |
+| Availability options | No infrastructure redundancy required | A build machine doesn't need a spare copy |
+| Security type | Trusted launch virtual machines | Default; protects the boot process |
+| Image | **Ubuntu Server 24.04 LTS - x64 Gen2** | Supported by the Azure DevOps agent and every tool here |
+| Size | **Standard_B2ats_v2** (2 vCPUs, 1 GiB memory) | Included in the free account's 750 hours/month. It must be **x64**: the tools below are x64 builds, so don't pick the Arm-based B2pts v2 |
+| Authentication type | SSH public key | No password that can be guessed |
+| Username | `azureuser` | |
+| SSH public key source | Generate new key pair, name `vm-build-agent_key` | |
+| Public inbound ports | Allow selected ports → **SSH (22)** | You connect with SSH to install the tools. We restrict it to your IP in step 5 |
+
+3. **Disks** tab: keep the default OS disk. *Why:* the free account includes managed disk storage; check [Part L](#part-l-costs-and-clean-up) for what your account covers.
+4. Select **Review + create** → **Create** → **Download private key and create resource**. Keep the `.pem` file safe: it is the only way to sign in.
+5. When it says **Your deployment is complete**, select **Go to resource**, then **Networking** → **Network settings**. Open the inbound rule for port 22 and set **Source** to **My IP address**. Select **Save**.
+
+*Why step 5:* the machine needs a public IP address so it can reach GitHub, Azure DevOps and the tool downloads. By default anyone on the internet could try to SSH to it. Limiting SSH to your own IP closes that door. The agent itself only makes **outgoing** connections, so no other inbound port is needed.
+
+*Check:* the VM **Overview** page shows **Status: Running** and a **Public IP address**. Write the IP down.
+
+### Connect to it
+
+On your computer, in PowerShell (Windows) or Terminal (Mac/Linux):
+
+```bash
+ssh -i <path-to>/vm-build-agent_key.pem azureuser@<public-ip>
+```
+
+Type `yes` the first time. *Check:* the prompt changes to `azureuser@vm-build-agent:~$`. Every command in Parts E and F runs in this SSH window.
+
+Docs: [Connect to a Linux VM](https://learn.microsoft.com/azure/virtual-machines/linux-vm-connect). If Windows says the key file permissions are too open, see [Part K](#part-k-if-something-goes-wrong).
+
+---
+
+## Part E: Install the tools on the build machine
+
+Each block below installs one thing. Paste them one at a time and run the check after each, so if something fails you know which one. Versions are pinned so this machine, GitHub's checks and anyone else running this get the same results.
+
+### E1. Update the machine and add a swap file
+
+```bash
+sudo apt-get update && sudo apt-get upgrade -y
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
+sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+
+*Why:* `upgrade` installs the latest security fixes. The VM has 1 GiB of memory; ZAP (a Java program) and Checkov can need more for a moment. A 2 GB **swap file** lets the machine borrow disk space as extra memory instead of stopping the job.
+
+*Check:* `free -h` shows a `Swap:` line of `2.0Gi`.
+
+### E2. Basic tools: Git, Python, pipx, Java
+
+```bash
+sudo apt-get install -y git curl unzip python3-venv pipx openjdk-17-jre-headless
+```
+
+| Package | Why |
+|---|---|
+| `git` | The agent downloads your code with Git |
+| `curl`, `unzip` | Download and unpack the tools below |
+| `python3-venv` | The unit tests run in a separate Python environment with only the app's libraries |
+| `pipx` | Runs each Python tool (Bandit, pip-audit, Checkov) at a pinned version in its own environment, so their libraries don't clash with each other or the app |
+| `openjdk-17-jre-headless` | ZAP is written in Java and needs Java 17 or newer |
+
+*Check:* `git --version`, `python3 --version` (3.12), `pipx --version`, `java -version` (17) each print a version.
+
+Docs: [pipx](https://pipx.pypa.io/stable/installation/)
+
+### E3. Terraform 1.17.3
+
+```bash
+cd /tmp
+curl -sSLO https://releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_linux_amd64.zip
+curl -sSLO https://releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_SHA256SUMS
+sha256sum --check --ignore-missing terraform_1.17.3_SHA256SUMS
+sudo unzip -o terraform_1.17.3_linux_amd64.zip terraform -d /usr/local/bin
+rm terraform_1.17.3_*
+```
+
+*Why:* Terraform creates the Azure resources from `infra/`. The `sha256sum --check` line compares the download with the checksum HashiCorp publishes, so a damaged or tampered file is refused before it runs.
+
+*Check:* the check prints `terraform_1.17.3_linux_amd64.zip: OK`, and `terraform version` prints `Terraform v1.17.3`.
+
+Docs: [Install Terraform](https://developer.hashicorp.com/terraform/install)
+
+### E4. Azure CLI
+
+```bash
+curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash
+```
+
+*Why:* the pipeline's Azure steps (`AzureCLI@2`) use the Azure CLI to sign in as the service connection and hand that sign-in to Terraform. This one-line script is Microsoft's documented install for Ubuntu.
+
+*Check:* `az version` prints a version table.
+
+Docs: [Install the Azure CLI on Linux](https://learn.microsoft.com/cli/azure/install-azure-cli-linux)
+
+### E5. Gitleaks 8.30.1 and Trivy 0.77.0
+
+```bash
+cd /tmp
+curl -sSLo gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum --check
+curl -sSLo trivy.tar.gz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tar.gz" | sha256sum --check
+sudo tar -xzf gitleaks.tar.gz -C /usr/local/bin gitleaks
+sudo tar -xzf trivy.tar.gz -C /usr/local/bin trivy
+rm gitleaks.tar.gz trivy.tar.gz
+```
+
+*Why:* both are single programs. Gitleaks finds secrets (gate 1); Trivy finds vulnerable libraries (gate 4) and writes the SBOM. Same checksums as the GitHub workflow.
+
+*Check:* both checks print `OK`; `gitleaks version` prints `8.30.1`; `trivy --version` prints `Version: 0.77.0`.
+
+Docs: [Gitleaks](https://github.com/gitleaks/gitleaks), [Trivy installation](https://trivy.dev/latest/getting-started/installation/)
+
+### E6. OWASP ZAP 2.17.1
+
+```bash
+cd /tmp
+curl -sSLo zap.tar.gz https://github.com/zaproxy/zaproxy/releases/download/v2.17.1/ZAP_2.17.1_Linux.tar.gz
+echo "422ef5424c291a6ed7154894e83df3f4e6fbad511465c0ceaf0fc47b0eb24a58  zap.tar.gz" | sha256sum --check
+sudo mkdir -p /opt/zap
+sudo tar -xzf zap.tar.gz -C /opt/zap --strip-components=1
+rm zap.tar.gz
+```
+
+*Why:* ZAP visits the live website the way a browser would and reports weaknesses such as missing security headers (gate 6). The pipeline calls it at `/opt/zap/zap.sh`.
+
+*Check:* `/opt/zap/zap.sh -cmd -version` prints `2.17.1` (the first start takes about 30 seconds).
+
+Docs: [ZAP download](https://www.zaproxy.org/download/), [ZAP Automation Framework](https://www.zaproxy.org/docs/automate/automation-framework/)
+
+### E7. Warm up the Python tools (optional)
+
+```bash
+pipx run --spec bandit==1.9.4 bandit --version
+pipx run --spec pip-audit==2.10.1 pip-audit --version
+pipx run --spec checkov==3.4.14 checkov --version
+```
+
+*Why:* `pipx run` downloads each tool the first time and keeps it for later runs. Doing it now makes the first pipeline run faster and shows any problem here instead of in the pipeline.
+
+*Check:* each prints its version (Checkov takes a minute).
+
+---
+
+## Part F: Join the build machine to Azure DevOps
+
+The Azure DevOps **agent** is a small program that waits for pipeline jobs and runs them on this machine. Every organization has an agent pool called **Default**; the pipeline uses it.
+
+Docs: [Self-hosted Linux agents](https://learn.microsoft.com/azure/devops/pipelines/agents/linux-agent), [Agent pools](https://learn.microsoft.com/azure/devops/pipelines/agents/pools-queues)
+
+### F1. Create a short-lived token for the setup
+
+1. In Azure DevOps, select **User settings** (the person icon, top right) → **Personal access tokens** → **+ New Token**.
+2. Name `agent-setup`, **Expiration**: 7 days, **Scopes**: Custom defined → **Agent Pools: Read & manage**. Select **Create** and copy the token.
+
+*Why:* the agent uses this token **once**, to register itself. After that it uses its own credential, so the token can expire. Giving it only the "Agent Pools" scope means it can't be used to read your code or change pipelines. Don't paste it anywhere except the prompt in F3.
+
+Docs: [Personal access tokens](https://learn.microsoft.com/azure/devops/organizations/accounts/use-personal-access-tokens-to-authenticate)
+
+### F2. Download the agent
+
+1. In Azure DevOps, select **Organization settings** (bottom left) → **Agent pools** → **Default** → **New agent** → **Linux** → **x64**.
+2. Next to **Download**, select the copy icon to copy the download URL.
+3. In your SSH window:
+
+```bash
+mkdir -p ~/agent && cd ~/agent
+curl -sSLo agent.tar.gz '<paste the download URL here>'
+tar -xzf agent.tar.gz && rm agent.tar.gz
+sudo ./bin/installdependencies.sh
+```
+
+*Why:* the download page always offers the current agent version (4.x). `installdependencies.sh` adds the system libraries the agent needs.
+
+### F3. Register it
+
+```bash
+./config.sh
+```
+
+Answer the prompts:
+
+| Prompt | Answer |
+|---|---|
+| Accept the license? | `Y` |
+| Server URL | `https://dev.azure.com/<your-organization>` |
+| Authentication type | press Enter (PAT) |
+| Personal access token | paste the token from F1 (it won't be shown) |
+| Agent pool | press Enter (`Default`) |
+| Agent name | press Enter (`vm-build-agent`) |
+| Work folder | press Enter (`_work`) |
+
+### F4. Run it as a service
+
+```bash
+sudo ./svc.sh install azureuser
+sudo ./svc.sh start
+```
+
+*Why:* as a service, the agent starts by itself whenever the VM starts and keeps running after you close SSH. It runs as `azureuser` (never as root), the same user that set up pipx in Part E.
+
+*Check:* `sudo ./svc.sh status` shows `active (running)`. In Azure DevOps, **Organization settings** → **Agent pools** → **Default** → **Agents** shows `vm-build-agent` as **Online**.
+
+You can close the SSH window now.
+
+---
+
+## Part G: Let the pipeline sign in to Azure
+
+The pipeline has to create resources in your Azure subscription. A **service connection** with **workload identity federation** does that without any password or secret: for each run, Azure DevOps gets a short-lived token that Azure trusts, and the token expires on its own.
+
+Docs: [Connect to Azure with an ARM service connection](https://learn.microsoft.com/azure/devops/pipelines/library/connect-to-azure)
+
+### G1. Create the service connection
+
+1. In your Azure DevOps project, select **Project settings** → **Service connections** → **Create service connection** → **Azure Resource Manager** → **Next**.
+2. Fill in:
+
+| Field | Value | Why |
+|---|---|---|
+| Identity type (method) | App registration (automatic) | Azure DevOps creates the identity for you. You need the **Owner** role on the subscription, which the account that created the subscription has |
+| Credential | Workload identity federation | No secret to store, leak or rotate |
+| Scope level | Subscription | Terraform creates a new resource group, so it needs the subscription |
+| Subscription | your subscription | |
+| Resource group | leave empty | |
+| Service connection name | `azure-fleet-status` | The pipeline looks for exactly this name |
+| Grant access permission to all pipelines | **leave unticked** | Only pipelines you approve can use it; you'll approve this one on the first run |
+
+3. Select **Save**.
+
+*What you get:* an identity in Microsoft Entra ID with the **Contributor** role on your subscription. Contributor can create and delete resources but can't give permissions to anyone.
+
+### G2. Let it read and write the Terraform state
+
+With shared keys switched off (Part C), the identity needs a data role on the state storage.
+
+1. Open the new service connection and select **Manage App registration** (it opens the identity in the Azure portal). Copy the **Application (client) ID**. If you don't see that link: Azure portal → **Microsoft Entra ID** → **App registrations** → **All applications**, and open the one whose name starts with your Azure DevOps organization and project names.
+2. In **Cloud Shell**:
+
+```bash
+STATE_SA=sttfstategp4821                      # <-- your storage account name
+SC_APP_ID=00000000-0000-0000-0000-000000000000 # <-- Application (client) ID from step 1
+az role assignment create --role "Storage Blob Data Contributor" \
+  --assignee "$SC_APP_ID" \
+  --scope "$(az storage account show --name "$STATE_SA" --resource-group rg-tfstate --query id -o tsv)"
+```
+
+*Why:* **Storage Blob Data Contributor** lets the pipeline read and write files in this one storage account, and nothing else. Scoping the role to the account, not the subscription, keeps it small.
+
+*Check:* the command prints JSON with `"roleDefinitionName": "Storage Blob Data Contributor"`. Role changes can take up to 10 minutes to apply.
+
+Docs: [Assign Azure roles with the CLI](https://learn.microsoft.com/azure/role-based-access-control/role-assignments-cli)
+
+---
+
+## Part H: Add an approval before changes
+
+The **Apply** stage uses an **environment** called `dev`. An approval check on that environment pauses the run until a person has read the Terraform plan and selected **Approve**. Nothing in Azure changes without a human decision.
+
+1. In Azure DevOps, select **Pipelines** → **Environments** → **New environment** (or **Create environment**).
+2. Name `dev`, Resource **None**, select **Create**.
+3. In the environment, select **⋮** (top right) → **Approvals and checks** → **+** → **Approvals** → **Next**.
+4. Add yourself under **Approvers**. Select **Create**.
+
+*Check:* the environment's **Approvals and checks** tab lists **Approvals** with your name.
+
+Docs: [Environments](https://learn.microsoft.com/azure/devops/pipelines/process/environments), [Approvals and checks](https://learn.microsoft.com/azure/devops/pipelines/process/approvals)
+
+---
+
+## Part I: Set your values and run the pipeline
+
+### I1. Put your values in the pipeline file
+
+On GitHub, open your fork → `azure-pipelines.yml` → the pencil icon (**Edit this file**). In the `variables:` section change two lines:
+
+```yaml
+  appName: 'fleet-status-gp4821'              # <-- lowercase, unique
+  stateStorageAccount: 'sttfstategp4821'      # <-- your name from Part C
+```
+
+| Variable | Rule | Why |
+|---|---|---|
+| `appName` | 3-40 characters, lowercase letters, numbers and hyphens | It becomes `https://<appName>.azurewebsites.net`, which must be unique across Azure. Terraform refuses anything else (the check is in `infra/variables.tf`), so the placeholder `fleet-status-CHANGE-ME` fails on purpose |
+| `stateStorageAccount` | exactly the name you created | Where Terraform keeps its state |
+
+Leave `serviceConnection` (`azure-fleet-status`), `agentPool` (`Default`) and `stateResourceGroup` (`rg-tfstate`) as they are if you used the names in this guide.
+
+Select **Commit changes** → **Commit directly to the main branch** → **Commit changes**.
+
+### I2. Create the pipeline in Azure DevOps
+
+1. In your project select **Pipelines** → **New pipeline** (or **Create Pipeline**).
+2. **Where is your code?** → **GitHub**. Sign in and approve the **Azure Pipelines** app for your fork when GitHub asks.
+3. Select your `devsecops-secure-pipeline` repository.
+4. **Configure** → **Existing Azure Pipelines YAML file** → Branch `main`, Path `/azure-pipelines.yml` → **Continue** → **Run**.
+
+*Why:* Azure DevOps now runs this file on every push to `main` and every pull request to `main`.
+
+Docs: [Build GitHub repositories](https://learn.microsoft.com/azure/devops/pipelines/repos/github)
+
+### I3. Watch the first run
+
+1. **First run only:** the run may show **This pipeline needs permission to access a resource** (the service connection, and maybe the environment or agent pool). Select **View** → **Permit** for each. This is the "leave unticked" choice from Part G: you decide which pipeline may use them.
+2. **Stage 1 (Checks)** runs the tests and gates 1-5 (about 3-5 minutes). Select it to see each gate.
+3. **Stage 2 (Plan)** shows what Terraform will create: 1 resource group, 1 App Service plan, 1 web app.
+4. **Stage 3 (Apply)** waits for you. Read the plan in stage 2, then select **Review** → **Approve**.
+5. **Stage 4 (Deploy)** uploads the code. App Service installs the libraries from `requirements.txt` and starts the app with Gunicorn.
+6. **Stage 5 (Scan)** waits for `/health` to answer, then ZAP scans the live site (gate 6).
+
+*Check:*
+
+- All five stages are green.
+- `https://<appName>.azurewebsites.net` shows **fleet-status** and **Robotaxis reporting: 3**.
+- `https://<appName>.azurewebsites.net/vehicles` returns the fleet as JSON.
+- The run's **Artifacts** hold `sbom` (the list of every library in the release), `tfplan` and `zap-report` (open `zap-report.html` in a browser).
+
+The first run takes longer: Terraform downloads its Azure provider and App Service builds the app for the first time. On the free plan the app sleeps when idle, so the first visit after a while takes up to a minute.
+
+### I4. Protect main on GitHub (recommended)
+
+On GitHub, **Settings** → **Branches** → **Add branch ruleset** (or **Add rule**) for `main`: require a pull request and require the status check **Quality gate**. Then nobody, including you, can merge a change that failed a gate.
+
+---
+
+## Part J: Watch each gate block a bad change
+
+A gate is only useful if it really stops bad changes. Try each one on a **throwaway branch**: make one bad change in the GitHub web editor, open a pull request, watch it go red, then close it **without merging**.
+
+For each test: open the file on GitHub → pencil icon → make the change → **Commit changes** → **Create a new branch for this commit and start a pull request** → **Propose changes** → **Create pull request**. GitHub's **ci** checks and the Azure DevOps pipeline (stages 1-2 only, Azure is not changed) both run.
+
+| Gate | Bad change to make | What you should see |
+|---|---|---|
+| 1. Secrets (Gitleaks) | Create a file `app/settings.py` with one line: `aws_access_key_id = ` followed by `AKIA` and 16 capital letters or digits, for example `AKIA` + `XK2WQ3T7RLMZP4VN` written together. It's fake, but has the shape of a real AWS key | Gate 1 fails: `leaks found: 1`, rule `aws-access-token`, value shown as `REDACTED` |
+| 2. Risky code (Bandit) | In `app/app.py` add at the end: `import subprocess` and `subprocess.run(input("cmd: "), shell=True)` | Gate 2 fails with `B602` (shell=True), `B404` |
+| 3. Vulnerable libraries (pip-audit) | In `app/requirements.txt` add a line `urllib3==1.26.4` | Gate 3 fails: `Found 20 known vulnerabilities in 1 package` |
+| 4. Vulnerable libraries (Trivy) | Same change as gate 3 | Gate 4 fails: High-severity CVEs in `urllib3` with fixed versions listed |
+| 5. Infrastructure (Checkov) | In `infra/main.tf` change `https_only = true` to `https_only = false` | Gate 5 fails: `CKV_AZURE_14` "Ensure web app redirects all HTTP traffic to HTTPS" |
+| 6. Live app (ZAP) | In `app/app.py` delete the `"Content-Security-Policy": ...` line | Unit tests fail first (they check every header). On GitHub, the **Gate 6 - Running app (ZAP)** job also fails: `Content Security Policy (CSP) Header Not Set` (Medium) |
+
+After each test: **Close pull request** → **Delete branch**. *Why delete:* Gitleaks reads the history of what it checks out; once the branch is gone, the fake key is gone from what the pipeline sees. Never merge the gate 1 test.
+
+*What this proves:* each gate stops the kind of problem it is there for, and the **Quality gate** check on GitHub turns red with it.
+
+---
+
+## Part K: If something goes wrong
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `binary tools are pinned for Linux x86_64 only` | Running on macOS or ARM | Use Codespaces or WSL 2 on x86_64 |
-| `checksum mismatch for https://...` | The downloaded file differs from the pinned release | Do not bypass it. Re-run once (corrupted download); if it repeats, check the project's release page and update version and SHA-256 together |
-| `ERROR: Hashes are required in --require-hashes mode` or a wheel not found while installing `security/ci-tools.txt` | Python is not 3.13 | Use Python 3.13 (`actions/setup-python` does this in CI); in Codespaces install it with `sudo apt-get install python3.13 python3.13-venv` or use `uv venv --python 3.13` |
-| `pip-audit not found` / `checkov not found` | venv not active | `source .venv/bin/activate` |
-| `gitleaks not found` | `.tools/bin` not on PATH | `export PATH="$PWD/.tools/bin:$PATH"` |
-| Trivy: `could not download the Trivy vulnerability database` | Registry rate limit or network | The script retries four times; re-run the job later |
-| DAST: `container did not become healthy` | The app failed to start | Read `reports/app-container.log`; run `docker run --rm -p 8080:8080 fleet-status:ci` to see the error |
-| DAST: `could not pull the ZAP image` | Both registries unreachable | Re-run; check `docker pull ghcr.io/zaproxy/zaproxy:2.17.1` by hand |
-| DAST: `zap-baseline.py exited with 3` | ZAP itself failed (permissions on `reports/zap`, network) | Read `reports/zap.log`; the script sets the folder to `0777` for ZAP's user |
-| Scripts fail with `Permission denied` | Called as `./scripts/x.sh` after a web upload (no execute bit) | Call them as `bash scripts/x.sh`, as the pipelines do |
-| GitHub shows a secret-scanning alert for `examples/insecure/secrets/app-settings.env` | The fixture is fake on purpose | Close the alert as **Used in tests** |
-| `Quality gate` not offered in the ruleset | CI has not run on `main` yet | Run the workflow once (**Actions > ci > Run workflow**), then add the check |
-| Azure DevOps: `No hosted parallelism has been purchased or granted` | New organizations need a free grant | Request it at <https://aka.ms/azpipelines-parallelism-request> (takes a few business days) or use a self-hosted agent |
-| Azure DevOps: Release stage `waiting for permission` | Environment not yet permitted | Run page > **View > Permit** |
-| Azure DevOps: `docker: command not found` | Not a Microsoft-hosted Ubuntu agent | Keep `vmImage: ubuntu-latest` or install Docker on your agent |
+| SSH on Windows: `UNPROTECTED PRIVATE KEY FILE` | Windows lets other users read the `.pem` file | In PowerShell: `icacls <key>.pem /inheritance:r` then `icacls <key>.pem /grant:r "$($env:USERNAME):(R)"` |
+| SSH: `Connection timed out` | Your IP changed since Part D step 5 | VM → **Networking** → edit the port 22 rule → **Source: My IP address** again |
+| Run waits: `No agent found in pool Default` | The VM is stopped, or the agent service isn't running | Start the VM; then SSH in and run `cd ~/agent && sudo ./svc.sh status`, `sudo ./svc.sh start` |
+| `az storage account create`: `MissingSubscriptionRegistration` | New subscriptions sometimes haven't turned on the Storage service | `az provider register --namespace Microsoft.Storage`, wait 2 minutes, run again |
+| Plan: `AuthorizationPermissionMismatch` or `403` on the state | The Part G2 role is missing or not applied yet | Check the client ID in G2; wait 10 minutes; re-run the stage |
+| Plan: `app_name` validation error | `appName` still has the placeholder or capital letters | Part I1 |
+| Apply: `The name ... is already in use` / `Conflict` | Someone else has that app name | Pick another `appName` (Part I1) |
+| Apply: limit or quota for the **Free** plan | The subscription already has a free Linux plan in that region | Delete the other free plan, or add `-var="location=southindia"` to the `terraform plan` line |
+| Deploy succeeds but the site shows an error | App Service is still installing libraries, or the app failed to start | Wait 2 minutes. Then portal → your web app → **Log stream** |
+| Scan: ZAP exits with `java.lang.OutOfMemoryError` | 1 GiB VM without swap | Check `free -h` shows swap (Part E1) |
+| Stage 1 passes on GitHub but fails on the agent | A tool on the VM has a different version | Re-run the matching block in Part E and its check |
+
+More help: [Troubleshoot pipeline runs](https://learn.microsoft.com/azure/devops/pipelines/troubleshooting/troubleshooting), [Configure a Python app on App Service](https://learn.microsoft.com/azure/app-service/configure-language-python)
+
+---
+
+## Part L: Costs and clean-up
+
+### What it costs
+
+| Item | Cost |
+|---|---|
+| Azure DevOps: 1 self-hosted parallel job | Free |
+| App Service **F1** plan and web app | Free (shared CPU, 60 CPU minutes a day) |
+| VM `Standard_B2ats_v2` + its OS disk | Free for 750 hours a month for 12 months on an Azure **free account**. 750 hours covers one VM running all month |
+| VM public IP address | Small hourly charge on some accounts. Check **Cost Management** after the first day |
+| Storage account with one small state file | A few cents a month at most |
+| GitHub Actions on a public repository | Free |
+
+How to check: Azure portal → **Cost Management** → **Cost analysis**, filtered by resource group. Free-account credit and free amounts are under **Subscriptions** → your subscription → **Overview**. Docs: [Avoid charges with your free account](https://learn.microsoft.com/azure/cost-management-billing/manage/avoid-charges-free-account), [App Service pricing](https://azure.microsoft.com/pricing/details/app-service/linux/)
+
+**Pay-as-you-go account without free VM hours?** Select **Stop** on the VM when you're not using the pipeline (a stopped VM isn't billed for compute), and **Start** it before you push a change. Runs wait in the queue until the agent is online.
+
+### Scanning your own app only
+
+ZAP sends ordinary web requests to the address in `TARGET_URL`. Point it only at an app you own. Azure allows testing your own resources without asking first, within its rules: [Penetration testing rules of engagement](https://learn.microsoft.com/azure/security/fundamentals/pen-testing).
+
+### Clean up everything
+
+In **Cloud Shell**, with your app name:
+
+```bash
+az group delete --name rg-fleet-status-gp4821 --yes --no-wait   # the web app (rg-<appName>)
+az group delete --name rg-build-agent --yes --no-wait           # the VM, its disk and public IP
+az group delete --name rg-tfstate --yes --no-wait               # the Terraform state
+```
+
+*Why this order:* the app first, while its state still exists. If you deleted the state first and later re-ran the pipeline, Terraform would try to create a web app that already exists.
+
+Then:
+
+- Azure DevOps: **Organization settings** → **Agent pools** → **Default** → **Agents** → remove `vm-build-agent`.
+- Azure DevOps: **Project settings** → **Service connections** → delete `azure-fleet-status`. This also removes its app registration.
+- Azure DevOps: **User settings** → **Personal access tokens** → revoke `agent-setup` if it hasn't expired.
+
+*Check:* Azure portal → **Resource groups** no longer lists the three groups.

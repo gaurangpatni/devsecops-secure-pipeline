@@ -1,15 +1,11 @@
-# Security gates for fleet-status, run on every pull request and on main.
+# fleet-status: checks on GitHub
 #
-# Every gate is a script in scripts/ with its config in security/, so the same
-# commands run here, on a laptop, and in the Azure Pipelines templates in
-# pipelines/azure-devops/. This workflow needs no secrets and no cloud account.
-#
-#   unit-tests ─► build ─┬─► trivy (filesystem + image + SBOM) ─┐
-#                        └─► dast (OWASP ZAP baseline)          │
-#   secret-scan ────────────────────────────────────────────────┤
-#   dependency-scan ────────────────────────────────────────────┼─► quality-gate ─► release (main only)
-#   iac-scan ───────────────────────────────────────────────────┤
-#   gate-self-test (every gate must block examples/insecure/) ──┘
+# The full pipeline (with Terraform and the Azure deployment) is
+# azure-pipelines.yml and runs in Azure DevOps. This workflow runs the same
+# tests and security gates on GitHub's own machines, with no Azure account,
+# so every pull request here shows whether the code passes.
+# The ZAP gate scans a copy of the app started on the build machine instead
+# of the live Azure site.
 
 name: ci
 
@@ -19,309 +15,152 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Least privilege: read the code, nothing else. No job asks for more.
 permissions:
-  contents: read
-
-# A new push to a pull request cancels that PR's older run. Runs on main get
-# a unique group (the run ID), so they are never cancelled mid-way.
-concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: true
+  contents: read # the workflow can read the code and nothing else
 
 env:
-  PYTHON_VERSION: "3.13"
-  IMAGE: fleet-status:ci
-  REPORT_DIR: reports
+  PYTHON_VERSION: "3.12"
+  TERRAFORM_VERSION: "1.17.3"
+  PYTEST_VERSION: "9.2.0"
+  BANDIT_VERSION: "1.9.4"
+  PIP_AUDIT_VERSION: "2.10.1"
+  CHECKOV_VERSION: "3.4.14"
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+  TRIVY_VERSION: "0.77.0"
+  TRIVY_SHA256: "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
+  ZAP_VERSION: "2.17.1"
+  ZAP_SHA256: "422ef5424c291a6ed7154894e83df3f4e6fbad511465c0ceaf0fc47b0eb24a58"
 
 jobs:
-  unit-tests:
-    name: Unit tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
-      # pip install --require-hashes (refuses any package whose hash is not
-      # in the lock file), then pytest.
-      - name: Unit tests
-        run: bash scripts/unit-tests.sh
-
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: reports-unit-tests
-          path: reports/
-          retention-days: 14
-
-  secret-scan:
-    name: Secret scan (Gitleaks)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0 # full history: a secret deleted later is still leaked
-
-      - name: Install Gitleaks (pinned, checksum verified)
-        run: bash scripts/install-tools.sh gitleaks
-
-      - name: Gate
-        run: bash scripts/gate-secrets.sh
-
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: reports-secret-scan
-          path: reports/
-          retention-days: 14
-
-  dependency-scan:
-    name: Dependency check (pip-audit)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
-      - name: Install pip-audit (hash-locked)
-        run: bash scripts/install-tools.sh python
-
-      - name: Gate
-        run: bash scripts/gate-dependencies.sh
-
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: reports-dependency-scan
-          path: reports/
-          retention-days: 14
-
-  iac-scan:
-    name: IaC scan (Terraform + Checkov)
+  checks:
+    name: Tests and gates 1-5
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0 # Gitleaks reads every commit
           persist-credentials: false
 
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      - name: Install Terraform and Checkov (pinned)
-        run: bash scripts/install-tools.sh terraform python
-
-      # fmt + validate (no backend, no Azure login), then Checkov.
-      - name: Gate
-        env:
-          REQUIRE_TERRAFORM: "1"
-        run: bash scripts/gate-iac.sh
-
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+      - uses: hashicorp/setup-terraform@v4
         with:
-          name: reports-iac-scan
-          path: reports/
-          retention-days: 14
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
 
-  build:
-    name: Build image
-    needs: unit-tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      # docker build --pull, check the image runs as non-root, docker save.
-      # The same image file is scanned, tested and released. Nothing is rebuilt.
-      - name: Build and save image
-        run: bash scripts/build-image.sh "$IMAGE" fleet-status-image.tar
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: image
-          path: fleet-status-image.tar
-          retention-days: 7
-
-  trivy:
-    name: Trivy (filesystem, image, SBOM)
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: image
-
-      - name: Install Trivy (pinned, checksum verified)
-        run: bash scripts/install-tools.sh trivy
-
-      - name: Gate (filesystem)
-        run: bash scripts/gate-trivy.sh fs
-
-      - name: Gate (image) and SBOM
-        run: bash scripts/gate-trivy.sh image fleet-status-image.tar
-
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: reports-trivy
-          path: reports/
-          retention-days: 14
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: sbom
-          path: reports/sbom.cdx.json
-          retention-days: 30
-
-  dast:
-    name: DAST (OWASP ZAP baseline)
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: image
-
-      - name: Load image
-        run: docker load --input fleet-status-image.tar
-
-      # Starts the container (read-only, no capabilities, non-root), waits for
-      # its health check, runs zap-baseline.py with security/zap-rules.tsv.
-      - name: Gate
-        run: bash scripts/gate-dast.sh image "$IMAGE"
-
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: reports-dast
-          path: reports/
-          retention-days: 14
-
-  gate-self-test:
-    name: Gate self-test (must block examples/insecure)
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
-      - name: Install all scanners (pinned)
-        run: bash scripts/install-tools.sh gitleaks trivy python
-
-      # Passes only if every gate FAILS on its insecure fixture, for the
-      # expected reason. Proves the gates block, not just that they run.
-      - name: Self-test
-        run: bash scripts/self-test.sh secrets dependencies iac trivy dast
-
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: reports-gate-self-test
-          path: reports/
-          retention-days: 14
-
-  quality-gate:
-    name: Quality gate
-    needs: [unit-tests, secret-scan, dependency-scan, iac-scan, build, trivy, dast, gate-self-test]
-    # Runs even when a gate failed, so the summary shows what blocked the release.
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: actions/download-artifact@v8
-        continue-on-error: true # a gate that crashed early may have no reports
-        with:
-          pattern: reports-*
-          path: reports
-          merge-multiple: false
-
-      - name: Decide and summarise
-        env:
-          GATE_UNIT_TESTS: ${{ needs.unit-tests.result }}
-          GATE_SECRET_SCAN: ${{ needs.secret-scan.result }}
-          GATE_DEPENDENCY_SCAN: ${{ needs.dependency-scan.result }}
-          GATE_IAC_SCAN: ${{ needs.iac-scan.result }}
-          GATE_BUILD: ${{ needs.build.result }}
-          GATE_TRIVY: ${{ needs.trivy.result }}
-          GATE_DAST: ${{ needs.dast.result }}
-          GATE_SELF_TEST: ${{ needs.gate-self-test.result }}
-        run: python3 scripts/quality_gate.py reports
-
-  release:
-    name: Release candidate
-    needs: quality-gate
-    # Only from main, and only when the quality gate passed (needs: implies success).
-    if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: image
-          path: release
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: sbom
-          path: release
-
-      # The release candidate is the exact image file that passed every gate,
-      # its SBOM, and checksums. Pushing it to a registry is the next step
-      # (see README, Limitations); it needs no change to the gates.
-      - name: Assemble release bundle
-        working-directory: release
+      # Download the two scanners that are single programs, and check each
+      # download against the checksum its makers publish before using it.
+      - name: Install Gitleaks and Trivy
         run: |
-          sha256sum fleet-status-image.tar sbom.cdx.json > SHA256SUMS
-          {
-            echo "### Release candidate"
-            echo
-            echo "- Commit: \`${GITHUB_SHA}\`"
-            echo "- Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-            echo "- Files: fleet-status-image.tar, sbom.cdx.json, SHA256SUMS"
-            echo
-            echo '```'
-            cat SHA256SUMS
-            echo '```'
-          } | tee release-notes.md >> "$GITHUB_STEP_SUMMARY"
+          curl -sSLo gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum --check
+          curl -sSLo trivy.tar.gz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  trivy.tar.gz" | sha256sum --check
+          sudo tar -xzf gitleaks.tar.gz -C /usr/local/bin gitleaks
+          sudo tar -xzf trivy.tar.gz -C /usr/local/bin trivy
+          rm gitleaks.tar.gz trivy.tar.gz
 
-      - uses: actions/upload-artifact@v7
+      - name: Unit tests (pytest)
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --quiet -r app/requirements.txt "pytest==${PYTEST_VERSION}"
+          .venv/bin/pytest app/tests
+
+      - name: Gate 1 - Secrets in the code (Gitleaks)
+        if: success() || failure()
+        run: gitleaks git --config security/gitleaks.toml --redact --no-banner .
+
+      - name: Gate 2 - Risky code (Bandit)
+        if: success() || failure()
+        run: pipx run --spec "bandit==${BANDIT_VERSION}" bandit -r app --exclude app/tests
+
+      - name: Gate 3 - Vulnerable libraries (pip-audit)
+        if: success() || failure()
+        run: pipx run --spec "pip-audit==${PIP_AUDIT_VERSION}" pip-audit -r app/requirements.txt
+
+      - name: Gate 4 - Vulnerable libraries, second check (Trivy)
+        if: success() || failure()
+        run: trivy fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 app
+
+      - name: Write the SBOM (Trivy, CycloneDX format)
+        if: success() || failure()
+        run: trivy fs --format cyclonedx --output sbom.cdx.json app
+
+      - name: Gate 5 - Insecure infrastructure settings (Checkov)
+        if: success() || failure()
+        run: |
+          terraform -chdir=infra fmt -check
+          terraform -chdir=infra init -backend=false -input=false
+          terraform -chdir=infra validate
+          pipx run --spec "checkov==${CHECKOV_VERSION}" checkov -d infra --framework terraform --compact --skip-download
+
+      - name: Save the SBOM with this run
+        if: success() || failure()
+        uses: actions/upload-artifact@v7
         with:
-          name: release-candidate-${{ github.sha }}
-          path: release/
+          name: sbom
+          path: sbom.cdx.json
           retention-days: 30
+
+  zap:
+    name: Gate 6 - Running app (ZAP)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      # ZAP needs Java 17 or newer. GitHub's Ubuntu machines already have it.
+      - name: Install ZAP
+        run: |
+          curl -sSLo zap.tar.gz "https://github.com/zaproxy/zaproxy/releases/download/v${ZAP_VERSION}/ZAP_${ZAP_VERSION}_Linux.tar.gz"
+          echo "${ZAP_SHA256}  zap.tar.gz" | sha256sum --check
+          sudo mkdir -p /opt/zap
+          sudo tar -xzf zap.tar.gz -C /opt/zap --strip-components=1
+          rm zap.tar.gz
+
+      - name: Start the app on this machine
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --quiet -r app/requirements.txt
+          (cd app && ../.venv/bin/flask --app app run --port 8000 > ../flask.log 2>&1 &)
+          for _ in $(seq 1 20); do curl --fail --silent http://127.0.0.1:8000/health && break; sleep 1; done
+
+      - name: Gate 6 - Running app (ZAP baseline)
+        env:
+          TARGET_URL: http://127.0.0.1:8000
+          REPORT_DIR: ${{ github.workspace }}/zap
+        run: |
+          mkdir -p "$REPORT_DIR" # ZAP writes the report here but does not create the folder
+          /opt/zap/zap.sh -cmd -silent -autorun "$GITHUB_WORKSPACE/security/zap-plan.yaml"
+
+      - name: Save the ZAP report with this run
+        if: success() || failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: zap-report
+          path: zap/
+          retention-days: 30
+
+  gate:
+    name: Quality gate
+    if: always()
+    needs: [checks, zap]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # One check to protect main with: it passes only if every gate passed.
+      - name: All gates passed?
+        run: |
+          echo "Tests and gates 1-5: ${{ needs.checks.result }}"
+          echo "Gate 6 (ZAP):        ${{ needs.zap.result }}"
+          test "${{ needs.checks.result }}" = "success" && test "${{ needs.zap.result }}" = "success"

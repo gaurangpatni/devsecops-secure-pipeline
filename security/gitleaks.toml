@@ -1,10 +1,10 @@
-# Gitleaks configuration. Used by scripts/gate-secrets.sh with --config.
+# Gitleaks settings: which findings to report when scanning for secrets.
 #
-# Starts from Gitleaks' built-in rules (useDefault) and adds one allowlist:
-# the gate self-test fixtures, which contain fake secrets on purpose.
-# The self-test copies those fixtures to a temporary repository outside this
-# path and runs this same config against them, so the allowlist cannot hide a
-# real leak anywhere else.
+# We keep all of Gitleaks' built-in rules (useDefault) and allow exactly one
+# path. Version 1 of this project kept a deliberately fake API key under
+# examples/insecure/ to prove the scan works. That folder is deleted, but
+# Gitleaks reads every old commit, so it would still find the fake key in the
+# history. Real keys anywhere else are still reported.
 
 title = "fleet-status secret scanning"
 
@@ -12,5 +12,5 @@ title = "fleet-status secret scanning"
 useDefault = true
 
 [[allowlists]]
-description = "Gate self-test fixtures: fake values, never real credentials"
+description = "Fake key from version 1 test fixtures (removed, still in old commits)"
 paths = ['''^examples/insecure/''']

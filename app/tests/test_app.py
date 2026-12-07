@@ -1,75 +1,57 @@
+"""Unit tests for fleet-status. Run with: pytest app/tests"""
+
 import pytest
 
-from fleet_status import SECURITY_HEADERS, create_app
+from app import SECURITY_HEADERS, app
 
 
-@pytest.fixture()
+@pytest.fixture
 def client():
-    app = create_app()
-    app.config.update(TESTING=True)
+    app.config["TESTING"] = True
     return app.test_client()
 
 
-def test_index_lists_endpoints(client):
-    resp = client.get("/")
-    assert resp.status_code == 200
-    assert resp.json["service"] == "fleet-status"
-    assert "/healthz" in resp.json["endpoints"]
+def test_status_page_is_html_and_counts_the_fleet(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.mimetype == "text/html"
+    assert "Robotaxis reporting: 3" in response.get_data(as_text=True)
 
 
-def test_healthz(client):
-    resp = client.get("/healthz")
-    assert resp.status_code == 200
-    assert resp.json == {"status": "ok"}
+def test_health_says_ok(client):
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.get_json() == {"status": "ok"}
 
 
-def test_list_vehicles_returns_summary_only(client):
-    resp = client.get("/api/v1/vehicles")
-    assert resp.status_code == 200
-    vehicles = resp.json["vehicles"]
-    assert len(vehicles) == 4
-    assert set(vehicles[0]) == {"id", "state"}
+def test_vehicles_returns_the_whole_fleet(client):
+    vehicles = client.get("/vehicles").get_json()["vehicles"]
+    assert {v["id"] for v in vehicles} == {"RT-101", "RT-102", "RT-103"}
 
 
-def test_get_vehicle(client):
-    resp = client.get("/api/v1/vehicles/rt-0003")
-    assert resp.status_code == 200
-    assert resp.json["state"] == "maintenance"
+def test_one_vehicle_by_id_in_any_letter_case(client):
+    response = client.get("/vehicles/rt-102")
+    assert response.status_code == 200
+    assert response.get_json()["status"] == "charging"
 
 
-def test_unknown_vehicle_is_404_json(client):
-    resp = client.get("/api/v1/vehicles/rt-9999")
-    assert resp.status_code == 404
-    assert resp.json == {"error": "Not Found", "status": 404}
+def test_unknown_vehicle_is_a_json_404(client):
+    response = client.get("/vehicles/RT-999")
+    assert response.status_code == 404
+    assert response.get_json() == {"error": "not found"}
 
 
-@pytest.mark.parametrize("bad_id", ["rt-1", "RT-0001", "rt-00011", "..%2f..%2fetc", "<script>"])
-def test_malformed_vehicle_id_is_rejected(client, bad_id):
-    resp = client.get(f"/api/v1/vehicles/{bad_id}")
-    assert resp.status_code in (400, 404)
-    assert resp.is_json
-    assert "<" not in resp.get_data(as_text=True)
+def test_the_api_is_read_only(client):
+    response = client.post("/vehicles", json={"id": "RT-200"})
+    assert response.status_code == 405
 
 
-def test_post_is_not_allowed(client):
-    resp = client.post("/api/v1/vehicles")
-    assert resp.status_code == 405
-    assert resp.is_json
-
-
-@pytest.mark.parametrize("path", ["/", "/healthz", "/api/v1/vehicles", "/does-not-exist"])
-def test_security_headers_on_every_response(client, path):
-    resp = client.get(path)
+@pytest.mark.parametrize("path", ["/", "/health", "/vehicles", "/vehicles/RT-101", "/does-not-exist"])
+def test_every_response_has_every_security_header(client, path):
+    response = client.get(path)
     for name, value in SECURITY_HEADERS.items():
-        assert resp.headers.get(name) == value, name
-
-
-def test_csp_blocks_everything_for_a_json_api(client):
-    csp = client.get("/").headers["Content-Security-Policy"]
-    for directive in ("default-src 'none'", "frame-ancestors 'none'", "form-action 'none'", "base-uri 'none'"):
-        assert directive in csp
+        assert response.headers.get(name) == value, name
 
 
 def test_no_cookies_are_set(client):
-    for path in ("/", "/api/v1/vehicles", "/api/v1/vehicles/rt-0001"):
-        assert "Set-Cookie" not in client.get(path).headers
+    assert "Set-Cookie" not in client.get("/vehicles").headers
